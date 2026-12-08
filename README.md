@@ -61,6 +61,10 @@ it can never outlive the claim it is working under. Campaign messages go through
 their own, `PAPERWING_WORKER_CAMPAIGN_CONCURRENCY` (default 32) at a time, so a campaign never holds up a
 confirmation email.
 
+`PAPERWING_SMTP_CONNECT_MAP` (`host:port=connect_host:connect_port`, comma separated, unset by default) makes the
+worker open its TCP connection for a relay to another address, for a network where the only way out is a
+forwarder on the node. The relay's own host is still what the certificate is checked against.
+
 **Sending needs `PAPERWING_PUBLIC_URL` to be `https`.** Every message carries a one-click unsubscribe
 link built from it, and a non-`https` one is refused — so on the default `http://localhost:8080`
 the worker refuses every confirmation email. Both worker modes say so at startup rather than once

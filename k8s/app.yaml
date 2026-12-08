@@ -1,0 +1,108 @@
+# Paperwing on the Civo k3s cluster (cruxhubin/civo-cluster). Applied by .github/workflows/civo-deploy.yml
+# from the jump box's runner, which is the only place that reaches the Kubernetes API. The shape is
+# cruxhubin/compliance-platform's k8s/app.yaml.
+#
+# What this cluster decides for us, and why this file looks the way it does:
+#   - The namespace paperwing and the deploy login are made by the cluster repo (a deploy login may not
+#     create namespaces), so there is no Namespace object here.
+#   - Traefik, not ingress-nginx. A plain Ingress, because the deploy login holds the built-in "edit"
+#     role, which covers Ingress but not Traefik's own CRDs.
+#   - No TLS block and no cert-manager: the name is behind Cloudflare, and Traefik serves the
+#     Cloudflare Origin CA certificate for the whole cluster.
+#   - A pod's only way out is the worker it runs on. Postgres is reached directly (5432). Mail goes
+#     straight to OCI on 587 through the worker's NAT for now: the namespace and its NetworkPolicy were
+#     added by hand (8 Dec 2026), without a cluster rebuild. When civo-cluster#23 is applied, the Terraform
+#     policy only allows the worker relay, so uncomment PAPERWING_SMTP_CONNECT_MAP below at that point.
+#     The app makes no other outbound connection (no HTTP client; DNS goes to the cluster's resolver),
+#     so there is no HTTPS_PROXY here.
+#
+# __TAG__ and __ENV_HASH__ are filled in by the workflow. Never apply this manifest by hand.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paperwing
+  namespace: paperwing
+spec:
+  # Two copies on two workers, so one crashing, restarting or losing its worker leaves the other serving.
+  # Each runs `paperwing all` (the API and the sender). Sending is capped per relay in Postgres (the token
+  # bucket) and a job is claimed under a lease, so a second sender does not double the rate or the mail.
+  # Per-process caps (rate limits, export slots) are held per pod, so each is up to twice as loose.
+  replicas: 2
+  # The new pod must be ready before the old one stops.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: paperwing }
+  template:
+    metadata:
+      # Changes with the secret, so a secret-only deploy actually restarts the pods: they read envFrom once, at startup.
+      annotations: { paperwing.config/env-hash: "__ENV_HASH__" }
+      labels: { app: paperwing }
+    spec:
+      imagePullSecrets: [{ name: ghcr }]
+      # Matches docker/Dockerfile (USER 10001): refuse to start as root even if the image changes.
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001 }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule # a preference alone could leave both on one worker
+          labelSelector: { matchLabels: { app: paperwing } }
+          matchLabelKeys: [pod-template-hash] # spread the new pods among themselves, not against the ones being replaced
+      containers:
+        - name: paperwing
+          image: ghcr.io/cruxhubin/paperwing:__TAG__
+          # The image's default is `serve`, which does not send. `all` is the API and the sender in one process.
+          args: ["all"]
+          ports: [{ containerPort: 8080 }]
+          # PAPERWING_DATABASE_URL and PAPERWING_SECRET_KEY, built from GitHub secrets by the workflow.
+          envFrom: [{ secretRef: { name: paperwing-env } }]
+          env:
+            # Declared before its use in PAPERWING_SMTP_CONNECT_MAP: $(VAR) only sees variables above it.
+            - name: HOST_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.hostIP }
+            - { name: PAPERWING_PUBLIC_URL, value: 'https://sometool.cruxhub.com' }
+            # Traefik sits in front, behind Cloudflare: take the client address from X-Forwarded-For.
+            - { name: PAPERWING_TRUST_PROXY_HEADERS, value: 'true' }
+            - { name: PAPERWING_LOG_FORMAT, value: 'json' }
+            # After civo-cluster#23: the worker's relay forwards 2587 to the OCI SMTP host's 587 as plain TCP,
+            # so STARTTLS still runs end to end and the certificate is checked against the real host name.
+            # - { name: PAPERWING_SMTP_CONNECT_MAP, value: 'smtp.email.us-ashburn-1.oci.oraclecloud.com:587=$(HOST_IP):2587' }
+            # db-shared-prod allows 100 connections and other apps use about 20. Each pod opens up to 20 for the
+            # API plus this many for the sender, so three pods during a rollout stay under the limit.
+            - { name: PAPERWING_WORKER_POOL_SIZE, value: '5' }
+          readinessProbe: { httpGet: { path: /readyz, port: 8080 } } # also checks the database
+          # Migrations run before the port opens, so a first start can take a while: liveness waits for this.
+          startupProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5, failureThreshold: 36 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          # Traefik may still send a request for a moment after the pod is told to stop (502s otherwise).
+          lifecycle: { preStop: { exec: { command: [sleep, "10"] } } }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperwing
+  namespace: paperwing
+spec:
+  selector: { app: paperwing }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+# On the websecure entrypoint only: the cluster's catch-all router already sends plain http to https, and
+# Cloudflare talks to us on 443. No TLS block and no certificate here -- Traefik serves the cluster's
+# Cloudflare Origin CA certificate. The proxied A record for the host is added by hand in Cloudflare.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paperwing
+  namespace: paperwing
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  rules:
+    - host: sometool.cruxhub.com
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: paperwing, port: { number: 80 } } } }]

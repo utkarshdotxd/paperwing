@@ -721,11 +721,12 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     }
     let (concurrency, campaign_concurrency) =
         (cfg.worker_concurrency, cfg.worker_campaign_concurrency);
+    let transports = Transports::new().with_connect_map(cfg.smtp_connect_map.clone());
     let ctx = Ctx {
         db: pool.clone(),
         secrets: Arc::new(Secrets::new(&cfg.secret_key)),
         config: Arc::new(cfg),
-        transports: Arc::new(Transports::new()),
+        transports: Arc::new(transports),
     };
     tracing::info!(
         concurrency,
