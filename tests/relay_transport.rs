@@ -18,7 +18,7 @@ use common::smtp_sink::{AfterData, Script, Sink};
 use lettre::address::Envelope;
 use paperwing::relay::{
     Relay, Security,
-    transport::{DAILY_COOL_DOWN, DEFER_COOL_DOWN, JOB_LEASE, Outcome, Transports},
+    transport::{ConnectMap, DAILY_COOL_DOWN, DEFER_COOL_DOWN, JOB_LEASE, Outcome, Transports},
 };
 use uuid::Uuid;
 
@@ -364,4 +364,38 @@ async fn a_failure_to_authenticate_does_not_carry_the_password() {
     );
     // Nothing was submitted: the session never opened.
     assert!(matches!(outcome, Outcome::Transient(_)), "{outcome:?}");
+}
+
+/// `PAPERWING_SMTP_CONNECT_MAP`: the relay is named `smtp.mapped.test`, which resolves nowhere, and
+/// the connection is made to the sink anyway. The sink's own reply coming back as `Sent`, and its
+/// connection count going from 0 to 1, are the witnesses that the mapped address was the one dialled;
+/// the same relay without the map is refused by the loopback fence before any connection is made.
+#[tokio::test]
+async fn a_mapped_relay_is_dialled_at_the_mapped_address() {
+    let sink = Sink::start(Script::Smtp(AfterData::Reply("250 2.0.0 Ok: via the map"))).await;
+    let mut relay = relay(sink.addr);
+    relay.host = "smtp.mapped.test".to_owned();
+    relay.port = 587;
+    let map = ConnectMap::parse(&format!(
+        "SMTP.mapped.test:587={}:{}",
+        sink.addr.ip(),
+        sink.addr.port()
+    ))
+    .unwrap();
+
+    let unmapped = Transports::plaintext_for_tests()
+        .send(&relay, None, &envelope(), BYTES)
+        .await;
+    assert!(
+        matches!(unmapped, Outcome::Failed(_)),
+        "the fence must refuse a non-loopback name: {unmapped:?}"
+    );
+    assert_eq!(sink.connections(), 0);
+
+    let mapped = Transports::plaintext_for_tests()
+        .with_connect_map(map)
+        .send(&relay, None, &envelope(), BYTES)
+        .await;
+    assert!(text(&mapped).contains("via the map"), "{mapped:?}");
+    assert_eq!(sink.connections(), 1);
 }

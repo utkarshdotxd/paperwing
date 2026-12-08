@@ -11,6 +11,8 @@ use figment::{
 use rand::{TryRng, rngs::SysRng};
 use serde::Deserialize;
 
+use crate::relay::transport::ConnectMap;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogFormat {
@@ -61,6 +63,9 @@ pub struct Config {
     /// (`PAPERWING_WORKER_CAMPAIGN_CONCURRENCY`, spec M2c §4.7.8). Separate from `worker_concurrency`, so
     /// a campaign never sits in front of a double opt-in email.
     pub worker_campaign_concurrency: usize,
+    /// Where to dial a relay when that is not its own address (`PAPERWING_SMTP_CONNECT_MAP`,
+    /// `smtp_connect_map` in a config file). Empty by default: every relay is dialled directly.
+    pub smtp_connect_map: ConnectMap,
 }
 
 /// Hand-written so the database URL (it carries the password) never reaches logs.
@@ -80,6 +85,7 @@ impl fmt::Debug for Config {
             worker_pool_size,
             worker_concurrency,
             worker_campaign_concurrency,
+            smtp_connect_map,
         } = self;
         f.debug_struct("Config")
             .field("database_url", &"***")
@@ -96,6 +102,8 @@ impl fmt::Debug for Config {
             .field("worker_pool_size", worker_pool_size)
             .field("worker_concurrency", worker_concurrency)
             .field("worker_campaign_concurrency", worker_campaign_concurrency)
+            // Addresses of forwarders, not credentials.
+            .field("smtp_connect_map", smtp_connect_map)
             .finish()
     }
 }
@@ -132,6 +140,8 @@ pub enum ConfigError {
          instead of in the path"
     )]
     PublicUrlQuery,
+    #[error("invalid PAPERWING_SMTP_CONNECT_MAP: {0}")]
+    SmtpConnectMap(String),
 }
 
 /// Shape of the merged env/TOML values before validation.
@@ -159,6 +169,7 @@ struct Raw {
     worker_concurrency: usize,
     #[serde(default = "default_worker_campaign_concurrency")]
     worker_campaign_concurrency: usize,
+    smtp_connect_map: Option<String>,
 }
 
 fn default_listen() -> SocketAddr {
@@ -247,6 +258,11 @@ impl Config {
         if raw.public_url.query().is_some() || raw.public_url.fragment().is_some() {
             return Err(ConfigError::PublicUrlQuery);
         }
+        let smtp_connect_map = raw
+            .smtp_connect_map
+            .as_deref()
+            .map_or(Ok(ConnectMap::default()), ConnectMap::parse)
+            .map_err(ConfigError::SmtpConnectMap)?;
         Ok(Config {
             database_url: raw.database_url.ok_or(ConfigError::MissingDatabaseUrl)?,
             listen: raw.listen,
@@ -260,6 +276,7 @@ impl Config {
             worker_pool_size: raw.worker_pool_size,
             worker_concurrency: raw.worker_concurrency,
             worker_campaign_concurrency: raw.worker_campaign_concurrency,
+            smtp_connect_map,
         })
     }
 }
@@ -285,6 +302,7 @@ pub fn generate_secret_key() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::relay::transport::ConnectMap;
     use base64::{Engine, engine::general_purpose::STANDARD};
     use figment::{Figment, providers::Serialized};
 
@@ -496,6 +514,60 @@ mod tests {
             assert_eq!(env_var("RENAME_TEST_BOTH").unwrap(), "new");
             assert_eq!(env_var("RENAME_TEST_OLD_ONLY").unwrap(), "old");
             assert!(env_var("RENAME_TEST_NEITHER").is_err());
+            Ok(())
+        });
+    }
+
+    /// `smtp_connect_map` is a string in the env and in a config file alike, so it goes through
+    /// the real `Env` provider here: figment guesses a type for every env value, and a map entry
+    /// has to come out of that as the string it was typed as.
+    #[test]
+    #[allow(clippy::result_large_err)] // `Jail`'s closure must return figment's own `Result`.
+    fn the_smtp_connect_map_is_read_from_env_and_from_a_config_file() {
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("PAPERWING_DATABASE_URL", "postgres://x");
+            jail.set_env("PAPERWING_SECRET_KEY", KEY_B64);
+            let c = Config::from_figment(env_layers(Figment::new())).unwrap();
+            assert_eq!(
+                c.smtp_connect_map,
+                ConnectMap::default(),
+                "unset maps nothing"
+            );
+
+            let entry = "smtp.example.test:587=10.20.0.5:2587";
+            jail.create_file(
+                "paperwing.toml",
+                &format!("smtp_connect_map = \"{entry}\"\n"),
+            )?;
+            let c = Config::from_figment(env_layers(figment_for(Some("paperwing.toml")))).unwrap();
+            assert_eq!(
+                c.smtp_connect_map.target("smtp.example.test", 587),
+                Some(("10.20.0.5", 2587))
+            );
+            jail.set_env("PAPERWING_SMTP_CONNECT_MAP", entry);
+            let c = Config::from_figment(env_layers(Figment::new())).unwrap();
+            assert_eq!(
+                c.smtp_connect_map.target("smtp.example.test", 587),
+                Some(("10.20.0.5", 2587))
+            );
+
+            jail.set_env("PAPERWING_SMTP_CONNECT_MAP", "");
+            let c = Config::from_figment(env_layers(Figment::new())).unwrap();
+            assert_eq!(
+                c.smtp_connect_map,
+                ConnectMap::default(),
+                "empty maps nothing"
+            );
+
+            jail.set_env("PAPERWING_SMTP_CONNECT_MAP", "smtp.example.test:587");
+            let e = Config::from_figment(env_layers(Figment::new()))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                e.contains("PAPERWING_SMTP_CONNECT_MAP") && e.contains("smtp.example.test:587"),
+                "{e}"
+            );
+
             Ok(())
         });
     }

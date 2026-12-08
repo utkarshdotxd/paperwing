@@ -34,7 +34,9 @@ use lettre::{
     AsyncTransport, Tokio1Executor,
     address::Envelope,
     transport::smtp::{
-        AsyncSmtpTransport, Error as SmtpError, PoolConfig, authentication::Credentials,
+        AsyncSmtpTransport, Error as SmtpError, PoolConfig,
+        authentication::Credentials,
+        client::{Tls, TlsParameters},
         response::Response,
     },
 };
@@ -145,6 +147,62 @@ pub enum Outcome {
     Deferred { reason: String, cool_down: Duration },
 }
 
+/// `PAPERWING_SMTP_CONNECT_MAP`: where to open the TCP connection for a relay, when that is not the
+/// relay's own address. Entries are `host:port=connect_host:connect_port`, comma separated.
+///
+/// It exists for a cluster whose pods cannot reach the internet but can reach a plain-TCP forwarder
+/// on their own node. **Only the address dialled changes.** The relay's own host is still the name
+/// the certificate is verified against and the SNI sent, so STARTTLS through the forwarder is as
+/// safe as a direct connection, and a forwarder that is not forwarding to the real host fails
+/// verification instead of being trusted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConnectMap(HashMap<(String, u16), (String, u16)>);
+
+impl ConnectMap {
+    /// An empty or blank `s` maps nothing. Any other fault is an error naming the entry, so that
+    /// a typo stops the process at startup instead of surfacing in a send.
+    pub fn parse(s: &str) -> Result<ConnectMap, String> {
+        let mut map = HashMap::new();
+        if s.trim().is_empty() {
+            return Ok(ConnectMap(map));
+        }
+        for entry in s.split(',').map(str::trim) {
+            if entry.is_empty() {
+                return Err("an empty entry (a stray comma?)".to_owned());
+            }
+            let (from, to) = entry
+                .split_once('=')
+                .and_then(|(from, to)| Some((host_port(from)?, host_port(to)?)))
+                .ok_or_else(|| {
+                    format!("entry {entry:?} is not host:port=connect_host:connect_port")
+                })?;
+            let key = (from.0.to_ascii_lowercase(), from.1);
+            if map.insert(key, to).is_some() {
+                return Err(format!(
+                    "entry {entry:?} repeats a host:port already mapped"
+                ));
+            }
+        }
+        Ok(ConnectMap(map))
+    }
+
+    /// Where to connect for a relay at `host:port`, or `None` to connect to it directly. `host`
+    /// is matched case-insensitively.
+    pub fn target(&self, host: &str, port: u16) -> Option<(&str, u16)> {
+        let (host, port) = self.0.get(&(host.to_ascii_lowercase(), port))?;
+        Some((host, *port))
+    }
+}
+
+/// `host:port` with a name or an IPv4 address for the host and a non-zero `u16` port.
+fn host_port(s: &str) -> Option<(String, u16)> {
+    let (host, port) = s.rsplit_once(':')?;
+    let port = port.parse::<u16>().ok().filter(|p| *p != 0)?;
+    let ok = !host.is_empty()
+        && !host.contains(|c: char| c.is_whitespace() || matches!(c, ':' | '=' | ',' | '/'));
+    ok.then(|| (host.to_owned(), port))
+}
+
 /// One pooled lettre client per relay id, rebuilt when the relay's configuration changes.
 pub struct Transports {
     /// Connects in the clear, whatever the relay's `Security` says. Tests only; see
@@ -152,6 +210,8 @@ pub struct Transports {
     plaintext: bool,
     /// [`SESSION_TIMEOUT`] everywhere but the test that has to watch one elapse.
     session_timeout: Duration,
+    /// Where each relay is actually dialled; empty unless the operator configured it.
+    connect_map: ConnectMap,
     clients: Mutex<HashMap<Uuid, Client>>,
 }
 
@@ -199,7 +259,16 @@ impl Transports {
         Transports {
             plaintext: false,
             session_timeout: SESSION_TIMEOUT,
+            connect_map: ConnectMap::default(),
             clients: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Dials relays at the addresses in `connect_map` (`PAPERWING_SMTP_CONNECT_MAP`).
+    pub fn with_connect_map(self, connect_map: ConnectMap) -> Transports {
+        Transports {
+            connect_map,
+            ..self
         }
     }
 
@@ -288,7 +357,7 @@ impl Transports {
         {
             return Ok(client.transport.clone());
         }
-        let transport = build(relay, password, self.plaintext)?;
+        let transport = build(relay, password, self.plaintext, &self.connect_map)?;
         clients.insert(
             relay.id,
             Client {
@@ -311,29 +380,35 @@ fn build(
     relay: &Relay,
     password: Option<&str>,
     plaintext: bool,
+    connect_map: &ConnectMap,
 ) -> Result<AsyncSmtpTransport<Tokio1Executor>, Outcome> {
     let port = u16::try_from(relay.port)
         .map_err(|_| Outcome::Failed(format!("port {} is not a port", relay.port)))?;
+    // Where the TCP connection goes. Everything else about the session, the certificate name
+    // included, stays the relay's own `host`.
+    let (connect_host, connect_port) = connect_map
+        .target(&relay.host, port)
+        .unwrap_or((&relay.host, port));
     // The fence under `plaintext_for_tests`: in the clear, this reaches the loopback interface and
     // nothing else. A relay's password on an open socket to another machine is the one way that
     // constructor could do harm, and it cannot be reached from here.
-    if plaintext && !is_loopback(&relay.host) {
+    if plaintext && !is_loopback(connect_host) {
         return Err(Outcome::Failed(format!(
-            "{} is not loopback: a plaintext transport may not leave this machine",
-            relay.host
+            "{connect_host} is not loopback: a plaintext transport may not leave this machine"
         )));
     }
-    let mut builder = if plaintext {
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&relay.host)
-    } else {
-        match relay.security {
-            Security::ImplicitTls => AsyncSmtpTransport::<Tokio1Executor>::relay(&relay.host),
-            Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&relay.host),
-        }
-        .map_err(|e| Outcome::Transient(format!("{} cannot be connected to: {e}", relay.host)))?
-    };
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(connect_host);
+    if !plaintext {
+        let tls = TlsParameters::new(relay.host.clone()).map_err(|e| {
+            Outcome::Transient(format!("{} cannot be connected to: {e}", relay.host))
+        })?;
+        builder = builder.tls(match relay.security {
+            Security::ImplicitTls => Tls::Wrapper(tls),
+            Security::StartTls => Tls::Required(tls),
+        });
+    }
     builder = builder
-        .port(port)
+        .port(connect_port)
         // lettre uses this for the connect, and for nothing else in the async client: everything
         // after it is bounded by `SESSION_TIMEOUT` in `send`.
         .timeout(Some(CONNECT_TIMEOUT))
@@ -492,7 +567,7 @@ mod tests {
         let mut relay = relay();
         relay.port = 70_000;
         assert!(matches!(
-            build(&relay, None, false),
+            build(&relay, None, false, &ConnectMap::default()),
             Err(Outcome::Failed(_))
         ));
     }
@@ -533,9 +608,100 @@ mod tests {
             let mut relay = relay();
             relay.host = away.to_owned();
             assert!(
-                matches!(build(&relay, Some("pw"), true), Err(Outcome::Failed(_))),
+                matches!(
+                    build(&relay, Some("pw"), true, &ConnectMap::default()),
+                    Err(Outcome::Failed(_))
+                ),
                 "a plaintext transport was built for {away}"
             );
         }
+    }
+
+    const OCI: &str = "smtp.email.us-ashburn-1.oci.oraclecloud.com";
+
+    #[test]
+    fn a_connect_map_parses_one_entry() {
+        let map = ConnectMap::parse(&format!("{OCI}:587=10.20.0.5:2587")).unwrap();
+        assert_eq!(map.target(OCI, 587), Some(("10.20.0.5", 2587)));
+        assert_eq!(map.target(OCI, 465), None, "the port is part of the match");
+        assert_eq!(map.target("smtp.other.test", 587), None);
+    }
+
+    #[test]
+    fn a_connect_map_parses_two_entries_and_ignores_spaces_around_them() {
+        let map =
+            ConnectMap::parse(" a.test:587=10.0.0.1:2587 , b.test:465=10.0.0.2:2465 ").unwrap();
+        assert_eq!(map.target("a.test", 587), Some(("10.0.0.1", 2587)));
+        assert_eq!(map.target("b.test", 465), Some(("10.0.0.2", 2465)));
+    }
+
+    #[test]
+    fn an_empty_connect_map_maps_nothing() {
+        for empty in ["", "  "] {
+            let map = ConnectMap::parse(empty).unwrap();
+            assert_eq!(map, ConnectMap::default());
+            assert_eq!(map.target(OCI, 587), None);
+        }
+    }
+
+    #[test]
+    fn a_connect_map_matches_the_host_case_insensitively() {
+        let map = ConnectMap::parse("SMTP.Example.TEST:587=10.0.0.1:2587").unwrap();
+        assert_eq!(
+            map.target("smtp.example.test", 587),
+            Some(("10.0.0.1", 2587))
+        );
+        assert_eq!(
+            map.target("Smtp.EXAMPLE.test", 587),
+            Some(("10.0.0.1", 2587))
+        );
+    }
+
+    /// Each of these is a startup error that names the entry it found fault with, so that the
+    /// operator is not left to find which of several was the typo.
+    #[test]
+    fn a_malformed_connect_map_names_the_bad_entry() {
+        for bad in [
+            "no-equals.test:587",
+            "a.test:587=",
+            "=10.0.0.1:2587",
+            "a.test=10.0.0.1:2587",
+            "a.test:587=10.0.0.1",
+            "a.test:abc=10.0.0.1:2587",
+            "a.test:587=10.0.0.1:99999",
+            "a.test:587=10.0.0.1:0",
+            ":587=10.0.0.1:2587",
+            "a.test:587=:2587",
+            "a.test:587=10.0.0.1:2587=x",
+            "a b.test:587=10.0.0.1:2587",
+        ] {
+            let e = ConnectMap::parse(&format!("good.test:587=10.0.0.9:2587,{bad}")).unwrap_err();
+            assert!(e.contains(bad), "{bad}: {e}");
+            assert!(
+                !e.contains("good.test"),
+                "{bad}: blamed the good entry: {e}"
+            );
+        }
+        let e = ConnectMap::parse("a.test:587=10.0.0.1:2587,").unwrap_err();
+        assert!(e.contains("empty"), "{e}");
+        let e = ConnectMap::parse("a.test:587=10.0.0.1:2587,A.TEST:587=10.0.0.2:2587").unwrap_err();
+        assert!(e.contains("A.TEST:587"), "a duplicate source is named: {e}");
+    }
+
+    /// The loopback fence follows the address a connection is actually made to, so a mapping
+    /// cannot be used to walk a plaintext transport off the machine.
+    // A runtime, because a transport that is built holds a connection pool.
+    #[tokio::test]
+    async fn the_plaintext_fence_follows_the_mapped_address() {
+        let mut relay = relay();
+        relay.host = "localhost".to_owned();
+        let away = ConnectMap::parse("localhost:587=10.0.0.4:2587").unwrap();
+        assert!(matches!(
+            build(&relay, None, true, &away),
+            Err(Outcome::Failed(_))
+        ));
+        relay.host = "smtp.example.test".to_owned();
+        let here = ConnectMap::parse("smtp.example.test:587=127.0.0.1:2587").unwrap();
+        assert!(build(&relay, None, true, &here).is_ok());
     }
 }
