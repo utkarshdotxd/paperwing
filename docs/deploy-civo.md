@@ -10,12 +10,21 @@ that never builds or deploys.
 | secret | what it is |
 | --- | --- |
 | `PAPERWING_DATABASE_URL` | `postgres://paperwing:<password>@<db-shared-prod private IP>:5432/paperwing` |
-| `PAPERWING_SECRET_KEY` | the master key: `paperwing keys generate`. **Losing it makes every stored relay password unreadable; keep a copy.** |
+| `PAPERWING_SECRET_KEY` | the master key: `openssl rand -base64 32`. **Losing it makes every stored relay password unreadable; keep a copy.** |
 | `GHCR_PAT` | a token that may read packages, so the cluster can pull the image |
-| `KUBE_SERVER`, `KUBE_TOKEN` | not set by hand: `civo-cluster` writes them after each apply, once the repo is in its `apps` list |
+| `KUBE_SERVER`, `KUBE_TOKEN` | the k3s server's private IP and the namespace's deploy token. Set by hand for now (see below); `civo-cluster` replaces them after its next apply |
 
 The first two become the Secret `paperwing-env`; `GHCR_PAT` becomes the pull secret `ghcr`. Nothing else is secret:
 the other settings are in `k8s/app.yaml`.
+
+## Current state (8 Dec 2026)
+
+To avoid rebuilding the cluster, Paperwing was added to the running cluster by hand: namespace `paperwing`, a
+service account `deploy` with the `edit` role there (its token is `KUBE_TOKEN`), and a NetworkPolicy like the other
+apps' that also lets port 587 straight out, so the pods reach OCI without the worker relay. The jump box's runner
+for this repo was registered by hand too. `cruxhubin/civo-cluster#23` and `cruxhubin/civo-network#72` record the same
+thing for the next planned rebuild. When they are applied, uncomment `PAPERWING_SMTP_CONNECT_MAP` in `k8s/app.yaml`,
+because the Terraform policy only allows the relay. The steps below are the full setup, as it will be after that.
 
 ## One-time steps outside this repo
 
@@ -28,8 +37,8 @@ the other settings are in `k8s/app.yaml`.
 2. **Database.** On `db-shared-prod`, as `postgres`: `create user paperwing with password '...'`,
    `create database paperwing owner paperwing`, then `\c paperwing` and `alter schema public owner to paperwing`.
    Migrations run when the pods start.
-3. **DNS.** Cloudflare, zone `cruxhub.com`: a proxied A record `sometool` to the load balancer's public IP. The
-   zone's SSL mode is Full (strict) and the cluster's Origin CA certificate must cover `sometool.cruxhub.com`.
+3. **DNS.** Cloudflare, zone `cruxhub.com`: a proxied A record `sometool` to the load balancer's public IP. Done:
+   it points at `lb-prod`. The zone's SSL mode is Full.
 4. **First relay.** Sign in at https://sometool.cruxhub.com and add the OCI relay in the UI with the real host
    `smtp.email.us-ashburn-1.oci.oraclecloud.com`, port 587, STARTTLS and the OCI SMTP credentials. Do not enter the
    worker's address: `PAPERWING_SMTP_CONNECT_MAP` sends that host's connections to the worker's relay, and the

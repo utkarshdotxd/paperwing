@@ -9,8 +9,10 @@
 #     role, which covers Ingress but not Traefik's own CRDs.
 #   - No TLS block and no cert-manager: the name is behind Cloudflare, and Traefik serves the
 #     Cloudflare Origin CA certificate for the whole cluster.
-#   - A pod's only way out is the worker it runs on. Postgres is reached directly (5432). Mail goes to
-#     the relay on this pod's own worker (port 2587 -> the OCI SMTP host), see PAPERWING_SMTP_CONNECT_MAP.
+#   - A pod's only way out is the worker it runs on. Postgres is reached directly (5432). Mail goes
+#     straight to OCI on 587 through the worker's NAT for now: the namespace and its NetworkPolicy were
+#     added by hand (8 Dec 2026), without a cluster rebuild. When civo-cluster#23 is applied, the Terraform
+#     policy only allows the worker relay, so uncomment PAPERWING_SMTP_CONNECT_MAP below at that point.
 #     The app makes no other outbound connection (no HTTP client; DNS goes to the cluster's resolver),
 #     so there is no HTTPS_PROXY here.
 #
@@ -64,9 +66,12 @@ spec:
             # Traefik sits in front, behind Cloudflare: take the client address from X-Forwarded-For.
             - { name: PAPERWING_TRUST_PROXY_HEADERS, value: 'true' }
             - { name: PAPERWING_LOG_FORMAT, value: 'json' }
-            # Pods cannot reach OCI. The worker's relay forwards 2587 to the OCI SMTP host's 587 as plain TCP,
+            # After civo-cluster#23: the worker's relay forwards 2587 to the OCI SMTP host's 587 as plain TCP,
             # so STARTTLS still runs end to end and the certificate is checked against the real host name.
-            - { name: PAPERWING_SMTP_CONNECT_MAP, value: 'smtp.email.us-ashburn-1.oci.oraclecloud.com:587=$(HOST_IP):2587' }
+            # - { name: PAPERWING_SMTP_CONNECT_MAP, value: 'smtp.email.us-ashburn-1.oci.oraclecloud.com:587=$(HOST_IP):2587' }
+            # db-shared-prod allows 100 connections and other apps use about 20. Each pod opens up to 20 for the
+            # API plus this many for the sender, so three pods during a rollout stay under the limit.
+            - { name: PAPERWING_WORKER_POOL_SIZE, value: '5' }
           readinessProbe: { httpGet: { path: /readyz, port: 8080 } } # also checks the database
           # Migrations run before the port opens, so a first start can take a while: liveness waits for this.
           startupProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5, failureThreshold: 36 }
