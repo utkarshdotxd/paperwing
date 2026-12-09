@@ -67,6 +67,9 @@ pub struct Page {
     pub next: Option<String>,
     /// Records the reader could not use (no recipient, no time): counted, logged, never silent.
     pub unusable: usize,
+    /// How far this page read, in the order the query sorts by: the resume point if the poller
+    /// stops here. `None` for an empty page.
+    pub cursor: Option<DateTime<Utc>>,
 }
 
 /// What a connection check could see.
@@ -434,7 +437,10 @@ pub(crate) fn parse_log_results(v: &Value) -> Result<Page, FetchError> {
             .ok_or_else(|| malformed("a row has no data"))?;
         let record = data.get("logContent").unwrap_or(data);
         match log_event(record, data) {
-            Ok(Some(e)) => page.events.push(e),
+            Ok(Some(e)) => {
+                page.cursor = page.cursor.max(Some(e.occurred_at));
+                page.events.push(e);
+            }
             Ok(None) => {}
             Err(()) => {
                 tracing::warn!("a feedback log record had no recipient or no time and was skipped");
@@ -531,6 +537,9 @@ pub(crate) fn parse_list(v: &Value) -> Result<Page, FetchError> {
             "UNSUBSCRIBE" => ListReason::Unsubscribe,
             _ => ListReason::Other,
         };
+        page.cursor = page
+            .cursor
+            .max(Some(time(item, "timeCreated").unwrap_or(at)));
         page.events.push(FeedbackEvent {
             external_id: format!(
                 "list:{}:{}",

@@ -48,7 +48,7 @@ pub struct IngestStats {
 }
 
 impl IngestStats {
-    fn add(&mut self, o: &IngestStats) {
+    pub fn add(&mut self, o: &IngestStats) {
         self.read += o.read;
         self.duplicates += o.duplicates;
         self.matched += o.matched;

@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 pub mod ingest;
 pub mod oci;
+pub mod poll;
 
 /// A hard bounce is permanent; a soft one is not, and suppresses only after three in a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
