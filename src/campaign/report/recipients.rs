@@ -25,6 +25,8 @@ pub enum RecipientKind {
     Clicked,
     Bounced,
     Unsubscribed,
+    /// The recipient marked the message as spam (M3a).
+    Complained,
 }
 
 impl RecipientKind {
@@ -34,6 +36,7 @@ impl RecipientKind {
             RecipientKind::Clicked => "clicked",
             RecipientKind::Bounced => "bounced",
             RecipientKind::Unsubscribed => "unsubscribed",
+            RecipientKind::Complained => "complained",
         }
     }
 }
@@ -67,7 +70,8 @@ pub struct ReportRecipient {
     pub at: DateTime<Utc>,
     /// Opens or clicks; `None` for a bounce or an unsubscribe.
     pub count: Option<i64>,
-    /// The link's URL for a link filter; the stored relay text for a bounce.
+    /// The link's URL for a link filter; for a bounce, the relay text at send time, or the
+    /// class and category the relay reported later (`hard: bad-mailbox`).
     pub detail: Option<String>,
 }
 
@@ -150,11 +154,26 @@ pub fn rows_query(
                 .push_bind(c.id);
             q.push(" and m.campaign_id = ").push_bind(c.id);
         }
+        // Bounced at send time, or reported later by the relay (hard or soft). A message that is
+        // both keeps its send-time time and text.
         (RecipientKind::Bounced, _) => {
             q.push(
-                "select m.id message_id, m.contact_id, m.variant, coalesce(m.sent_at, m.created_at) at,
-                        null::bigint count, m.error detail
-                 from messages m where m.status = 'bounced' and m.workspace_id = ",
+                "select m.id message_id, m.contact_id, m.variant,
+                        case when m.status = 'bounced' then coalesce(m.sent_at, m.created_at)
+                             else m.bounced_at end at,
+                        null::bigint count,
+                        case when m.status = 'bounced' then m.error
+                             else m.bounce_class || coalesce(': ' || m.bounce_category, '') end detail
+                 from messages m
+                 where (m.status = 'bounced' or m.bounced_at is not null) and m.workspace_id = ",
+            );
+            tenant(&mut q, c);
+        }
+        (RecipientKind::Complained, _) => {
+            q.push(
+                "select m.id message_id, m.contact_id, m.variant, m.complained_at at,
+                        null::bigint count, null::text detail
+                 from messages m where m.complained_at is not null and m.workspace_id = ",
             );
             tenant(&mut q, c);
         }

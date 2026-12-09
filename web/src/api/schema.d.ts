@@ -1096,6 +1096,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/feedback-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_feedback_sources"];
+        put?: never;
+        post: operations["create_feedback_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/feedback-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_feedback_source"];
+        put?: never;
+        post?: never;
+        /** A hard delete. What the source already applied to messages and the blocklist stays. */
+        delete: operations["delete_feedback_source"];
+        options?: never;
+        head?: never;
+        patch: operations["update_feedback_source"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/feedback-sources/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One bounded look at OCI with this source's credentials: proves the key, the user and the
+         *     compartment work, and counts what it could see. It changes nothing.
+         */
+        post: operations["check_feedback_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/forms": {
         parameters: {
             query?: never;
@@ -1908,7 +1961,17 @@ export interface components {
             variant?: number | null;
         };
         CampaignReport: {
-            /** Format: int64 */
+            /**
+             * Format: double
+             * @description `bounced` over `sent` plus the messages that bounced at send time (those are not in `sent`);
+             *     `None` when nothing was attempted.
+             */
+            bounce_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Addresses that are dead: bounced at send time, plus hard bounces the relay reported later
+             *     (`late_hard_bounces`). Soft bounces are not in it.
+             */
             bounced: number;
             /** Format: double */
             click_rate?: number | null;
@@ -1917,10 +1980,32 @@ export interface components {
              * @description `unique_clicks` over `unique_opens`; `None` when nobody opened.
              */
             click_to_open_rate?: number | null;
+            /**
+             * Format: double
+             * @description `complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:
+             *     no data is not a clean record.
+             */
+            complaint_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Messages the recipient reported as spam.
+             */
+            complaints: number;
             /** Format: int64 */
             failed: number;
+            /**
+             * @description Whether a feedback source reads this workspace's relay: an enabled one that has read
+             *     successfully at least once. When `false`, late bounces and complaints are unknown, and the
+             *     screen says "not collected" and not 0.
+             */
+            feedback_collected: boolean;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int64
+             * @description Hard bounces reported after the relay accepted the message (M3a). Part of `bounced`.
+             */
+            late_hard_bounces: number;
             /** Format: date-time */
             launched_at?: string | null;
             /**
@@ -1935,6 +2020,11 @@ export interface components {
             open_rate?: number | null;
             /** Format: int64 */
             sent: number;
+            /**
+             * Format: int64
+             * @description Soft bounces reported after acceptance: mailbox full, server down. Not in `bounced`.
+             */
+            soft_bounces: number;
             /**
              * Format: int64
              * @description Opens, repeats included. A message that was only clicked counts one.
@@ -2318,6 +2408,59 @@ export interface components {
             blocked_by?: components["schemas"]["SuppressionBlock"] | null;
             /** @description `false` exactly when `blocked_by` is set. */
             mailable: boolean;
+        };
+        /** @description What a connection check could see, or why it could not. */
+        FeedbackCheck: {
+            error?: string | null;
+            /** @description Entries seen on the relay's suppression list (one is fetched). `null` on failure. */
+            list_entries?: number | null;
+            /** @description Log records seen in the last hour that the reader keeps. `null` when the check failed. */
+            log_records?: number | null;
+            ok: boolean;
+        };
+        /** @description A source as the API shows it. There is no private key field, on purpose. */
+        FeedbackSourceView: {
+            /** @description Where the email domain's logs live. */
+            compartment_ocid: string;
+            /** Format: int32 */
+            consecutive_failures: number;
+            enabled: boolean;
+            /** @description Tests and local development only; empty in production. */
+            endpoint?: string | null;
+            fingerprint: string;
+            /** @description Whether a private key is stored. The key itself is never returned. */
+            has_private_key: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description `oci`. */
+            kind: string;
+            /** @description What went wrong on the last read, if it did. OCI's own words, trimmed; never a credential. */
+            last_error?: string | null;
+            /** Format: date-time */
+            last_error_at?: string | null;
+            /** Format: date-time */
+            last_ok_at?: string | null;
+            /** Format: date-time */
+            last_polled_at?: string | null;
+            /** @description One line on where the source stands. */
+            message: string;
+            /** @description Unique in the workspace. */
+            name: string;
+            /**
+             * Format: date-time
+             * @description Logs have been read up to here.
+             */
+            read_up_to?: string | null;
+            region: string;
+            /**
+             * Format: uuid
+             * @description The relay this reads for, if it is tied to one.
+             */
+            relay_id?: string | null;
+            tenancy_ocid: string;
+            user_ocid: string;
+            /** Format: uuid */
+            workspace_id: string;
         };
         /**
          * @description How a field's value is typed, stored as snake_case text (a `check` constraint, not an enum).
@@ -2731,6 +2874,25 @@ export interface components {
             /** @description Required (1-200 distinct values) for `select` and `multi_select`; omit for every other kind. */
             options?: string[] | null;
         };
+        NewFeedbackSource: {
+            compartment_ocid: string;
+            /** @description Default `true`. */
+            enabled?: boolean | null;
+            /** @description A loopback URL, for tests and local development only. */
+            endpoint?: string | null;
+            /** @description The API key's fingerprint, as OCI shows it: sixteen hex pairs with colons. */
+            fingerprint: string;
+            /** @description Unique in the workspace. */
+            name: string;
+            /** @description An unencrypted RSA private key in PEM form. Stored encrypted and never returned. */
+            private_key: string;
+            /** @description An OCI region identifier such as `us-ashburn-1`. */
+            region: string;
+            /** Format: uuid */
+            relay_id?: string | null;
+            tenancy_ocid: string;
+            user_ocid: string;
+        };
         NewForm: {
             button_label: string;
             /** @description The page's inputs. Exactly one must target `email`. */
@@ -3045,6 +3207,52 @@ export interface components {
             }[];
             next_cursor?: string | null;
         };
+        Page_FeedbackSourceView: {
+            data: {
+                /** @description Where the email domain's logs live. */
+                compartment_ocid: string;
+                /** Format: int32 */
+                consecutive_failures: number;
+                enabled: boolean;
+                /** @description Tests and local development only; empty in production. */
+                endpoint?: string | null;
+                fingerprint: string;
+                /** @description Whether a private key is stored. The key itself is never returned. */
+                has_private_key: boolean;
+                /** Format: uuid */
+                id: string;
+                /** @description `oci`. */
+                kind: string;
+                /** @description What went wrong on the last read, if it did. OCI's own words, trimmed; never a credential. */
+                last_error?: string | null;
+                /** Format: date-time */
+                last_error_at?: string | null;
+                /** Format: date-time */
+                last_ok_at?: string | null;
+                /** Format: date-time */
+                last_polled_at?: string | null;
+                /** @description One line on where the source stands. */
+                message: string;
+                /** @description Unique in the workspace. */
+                name: string;
+                /**
+                 * Format: date-time
+                 * @description Logs have been read up to here.
+                 */
+                read_up_to?: string | null;
+                region: string;
+                /**
+                 * Format: uuid
+                 * @description The relay this reads for, if it is tied to one.
+                 */
+                relay_id?: string | null;
+                tenancy_ocid: string;
+                user_ocid: string;
+                /** Format: uuid */
+                workspace_id: string;
+            }[];
+            next_cursor?: string | null;
+        };
         Page_Form: {
             data: {
                 button_label: string;
@@ -3309,7 +3517,10 @@ export interface components {
                  * @description Opens or clicks; `None` for a bounce or an unsubscribe.
                  */
                 count?: number | null;
-                /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+                /**
+                 * @description The link's URL for a link filter; for a bounce, the relay text at send time, or the
+                 *     class and category the relay reported later (`hard: bad-mailbox`).
+                 */
                 detail?: string | null;
                 /** @description `None` once the contact has been erased; the message row stays. */
                 email?: string | null;
@@ -3403,6 +3614,8 @@ export interface components {
                 note?: string | null;
                 reason: components["schemas"]["Reason"];
                 scope: components["schemas"]["Scope"];
+                /** @description Where it came from: empty for one a person added, `feedback` for one the relay reported. */
+                source: string;
                 /**
                  * Format: uuid
                  * @description Null for an instance-wide suppression, which applies to every workspace.
@@ -3496,7 +3709,7 @@ export interface components {
          */
         Reason: "unsubscribed_all" | "bounced" | "complained" | "manual" | "gdpr_erasure";
         /** @enum {string} */
-        RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed";
+        RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed" | "complained";
         /**
          * @description A relay as the API shows it. There is no password field, on purpose: `has_password` is all an
          *     operator may learn about it.
@@ -3540,7 +3753,10 @@ export interface components {
              * @description Opens or clicks; `None` for a bounce or an unsubscribe.
              */
             count?: number | null;
-            /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+            /**
+             * @description The link's URL for a link filter; for a bounce, the relay text at send time, or the
+             *     class and category the relay reported later (`hard: bad-mailbox`).
+             */
             detail?: string | null;
             /** @description `None` once the contact has been erased; the message row stays. */
             email?: string | null;
@@ -3776,6 +3992,8 @@ export interface components {
             note?: string | null;
             reason: components["schemas"]["Reason"];
             scope: components["schemas"]["Scope"];
+            /** @description Where it came from: empty for one a person added, `feedback` for one the relay reported. */
+            source: string;
             /**
              * Format: uuid
              * @description Null for an instance-wide suppression, which applies to every workspace.
@@ -3911,6 +4129,24 @@ export interface components {
             kind?: components["schemas"]["FieldKind"] | null;
             label?: string | null;
             options?: string[] | null;
+        };
+        /**
+         * @description A field left out is left alone. `relay_id` and `endpoint` may be `null`, which clears them; on
+         *     any other field `null` is `422`.
+         */
+        UpdateFeedbackSource: {
+            compartment_ocid?: string;
+            enabled?: boolean;
+            endpoint?: string | null;
+            fingerprint?: string;
+            name?: string;
+            /** @description Absent keeps the stored key; a string replaces it. It cannot be cleared. */
+            private_key?: string;
+            region?: string;
+            /** Format: uuid */
+            relay_id?: string | null;
+            tenancy_ocid?: string;
+            user_ocid?: string;
         };
         UpdateForm: {
             /** @description Cannot be `null`. */
@@ -7630,6 +7866,279 @@ export interface operations {
             };
             /** @description field-not-archived, or field-in-use: a segment still names it, and the problem lists which */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_feedback_sources: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 200 (default 50). */
+                limit?: number;
+                /** @description Opaque cursor from the previous page's `next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. Never carries a private key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_FeedbackSourceView"];
+                };
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a malformed cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_feedback_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFeedbackSource"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSourceView"];
+                };
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description feedback-source-name-taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description an invalid or missing field, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_feedback_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Feedback source id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSourceView"];
+                };
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such source in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_feedback_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Feedback source id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such source in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_feedback_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Feedback source id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFeedbackSource"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSourceView"];
+                };
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such source in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description feedback-source-name-taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description an invalid field, a null for a field that cannot be cleared, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_feedback_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Feedback source id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result, good or bad: a refused credential is an answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCheck"];
+                };
+            };
+            /** @description insufficient-role: feedback sources take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such source in this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

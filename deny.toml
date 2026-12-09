@@ -68,6 +68,11 @@ allow = [
   "Zlib",
   "MPL-2.0",
   "Unicode-3.0",
+  # Arrives with `webpki-root-certs`, through `reqwest`'s TLS verifier (the OCI feedback reader).
+  # It is the Community Data License Agreement Permissive 2.0 and covers a data file, the
+  # public CA root list: permissive, with no copyleft and no field-of-use limit. Its own line
+  # and its own sentence, as the other additions have.
+  "CDLA-Permissive-2.0",
   "GPL-3.0-only",
   "GPL-3.0-or-later",
   "AGPL-3.0-only",

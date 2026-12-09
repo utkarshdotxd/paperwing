@@ -311,6 +311,11 @@ function Page({ ws, canAdd, canLift }: { ws: string | null; canAdd: boolean; can
                           <Badge variant="danger" glyph="cross">
                             In force
                           </Badge>
+                          {s.source === "feedback" ? (
+                            <p className="m-0 text-fg-muted">
+                              The relay still has this address suppressed, and it stays so when you lift it here.
+                            </p>
+                          ) : null}
                           {canLift ? (
                             <Button
                               variant="danger-ghost"

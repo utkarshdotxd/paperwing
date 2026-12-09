@@ -13,6 +13,7 @@ pub mod crypto;
 pub mod custom_fields;
 pub mod db;
 pub mod error;
+pub mod feedback;
 pub mod forms;
 pub mod http;
 pub mod lists;

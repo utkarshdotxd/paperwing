@@ -162,7 +162,7 @@ test("a_long_list_loads_more_on_request", async ({ page, app }) => {
 test("the_list_shows_opens_clicks_unsubscribes_bounces_and_rates", async ({ page, app }) => {
   const sent = blankCampaign(ACME, { name: "Spring sale", state: "sent", counts: { ...counts(40, 50), bounced: 3 } });
   const report = {
-    sent: 40, failed: 0, bounced: 3, unique_opens: 20, unique_clicks: 10, unsubscribed: 2, total_opens: 31,
+    sent: 40, failed: 0, bounced: 3, late_hard_bounces: 0, soft_bounces: 0, complaints: 0, bounce_rate: 0.075, complaint_rate: null, feedback_collected: false, unique_opens: 20, unique_clicks: 10, unsubscribed: 2, total_opens: 31,
     open_rate: 0.5, click_rate: 0.25, click_to_open_rate: 0.5, launched_at: null, finished_at: null, variants: [], links: [],
   };
   await open(page, app, { campaigns: [sent], reports: { [sent.id]: report } });

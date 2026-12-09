@@ -64,6 +64,8 @@ pub struct Suppression {
     /// Set when lifted. A lifted row stays, as history.
     pub lifted_at: Option<DateTime<Utc>>,
     pub lifted_by_user_id: Option<Uuid>,
+    /// Where it came from: empty for one a person added, `feedback` for one the relay reported.
+    pub source: String,
 }
 
 /// A suppression to add. `scope` decides which of `email` and `domain` is required, and the other
@@ -250,7 +252,7 @@ async fn blocking(
 /// writers taking them in different orders would deadlock. Such a path must batch into short
 /// sub-transactions and acquire the locks in sorted key order. [`record_bounces`] is one: it sorts,
 /// and the outcome flush it runs in bounds how many it takes.
-async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()> {
+pub(crate) async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()> {
     sqlx::query!("select pg_advisory_xact_lock($1)", lock_key(hmac))
         .execute(db)
         .await?;
@@ -258,7 +260,7 @@ async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()
 }
 
 /// The advisory lock key [`lock_address`] takes for an address's HMAC.
-fn lock_key(hmac: &[u8; 32]) -> i64 {
+pub(crate) fn lock_key(hmac: &[u8; 32]) -> i64 {
     i64::from_be_bytes(hmac[..8].try_into().expect("32 bytes"))
 }
 
@@ -311,6 +313,36 @@ pub async fn record_bounces(
         .rows_affected();
     }
     Ok(written)
+}
+
+/// Suppresses one address because the relay's feedback justified it (M3a): a workspace `address`
+/// row, `source = 'feedback'`. **The caller holds [`lock_address`] for this address already**, in
+/// the sorted order a multi-address writer must use. `email` is normalised. `true` if a row was
+/// written; an address already blocked keeps the row it has (`suppressions_live`). An address an
+/// operator lifted at or after `occurred_at` is not blocked again by the same old news.
+pub(crate) async fn record_feedback(
+    db: &mut PgConnection,
+    workspace_id: Uuid,
+    email: &str,
+    hmac: &[u8; 32],
+    reason: Reason,
+    note: &str,
+    occurred_at: DateTime<Utc>,
+) -> sqlx::Result<bool> {
+    let written = sqlx::query(
+        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          select $1, $2, 'address', $3, $4, $5, 'feedback', $6          where not exists (select 1 from suppressions where workspace_id = $2 and scope = 'address'          and email_hmac = $4 and lifted_at is not null and lifted_at >= $7)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list' do nothing",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(email)
+    .bind(hmac.as_slice())
+    .bind(reason)
+    .bind(note)
+    .bind(occurred_at)
+    .execute(db)
+    .await?
+    .rows_affected();
+    Ok(written > 0)
 }
 
 /// Takes [`lock_address`] for a caller that is about to branch on what it finds about an address
@@ -773,7 +805,7 @@ pub async fn get(
         Suppression,
         r#"select id as "id!", workspace_id, scope as "scope!: Scope", email, domain,
                   reason as "reason!: Reason", note, created_at as "created_at!",
-                  created_by_user_id, lifted_at, lifted_by_user_id
+                  created_by_user_id, lifted_at, lifted_by_user_id, source as "source!"
            from address_suppressions where id = $2 and workspace_id is not distinct from $1"#,
         workspace_id,
         id,
@@ -796,7 +828,7 @@ pub async fn list(
         Suppression,
         r#"select id as "id!", workspace_id, scope as "scope!: Scope", email, domain,
                   reason as "reason!: Reason", note, created_at as "created_at!",
-                  created_by_user_id, lifted_at, lifted_by_user_id
+                  created_by_user_id, lifted_at, lifted_by_user_id, source as "source!"
            from address_suppressions
            where (workspace_id = $1 or ($1::uuid is null and workspace_id is null))
              and ($2 or lifted_at is null) and ($3::uuid is null or id < $3)

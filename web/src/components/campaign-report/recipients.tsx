@@ -14,6 +14,7 @@ const EMPTY: Record<RecipientKind, string> = {
   opened: "Nobody has opened this campaign yet. Opens are approximate: some mail apps never load the tracking image.",
   clicked: "Nobody has clicked a link in this campaign yet.",
   bounced: "Nothing has bounced.",
+  complained: "Nobody has reported this campaign as spam.",
   unsubscribed: "Nobody has unsubscribed from this campaign.",
 };
 
@@ -21,6 +22,7 @@ const WHEN: Record<RecipientKind, string> = {
   opened: "First opened",
   clicked: "First clicked",
   bounced: "Bounced",
+  complained: "Reported as spam",
   unsubscribed: "Unsubscribed",
 };
 
@@ -64,7 +66,7 @@ export function RecipientList({
   });
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const many = new Set(rows.map((r) => r.variant)).size > 1;
-  const detail = kind === "bounced" || rows.some((r) => r.detail !== null);
+  const detail = kind === "bounced" || kind === "complained" || rows.some((r) => r.detail !== null);
   const counted = kind === "opened" || kind === "clicked";
 
   return (
@@ -108,7 +110,7 @@ export function RecipientList({
                     ) : null}
                     {detail ? (
                       <th scope="col" className="pe-4 font-medium">
-                        {kind === "bounced" ? "Reason" : "Link"}
+                        {kind === "bounced" || kind === "complained" ? "Reason" : "Link"}
                       </th>
                     ) : null}
                   </tr>

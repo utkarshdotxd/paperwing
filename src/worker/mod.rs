@@ -257,7 +257,7 @@ pub(crate) fn backoff(attempts: i32) -> i64 {
 /// The OS CSPRNG because it is the only generator this codebase draws on; the modulo bias of a
 /// span under two thousand against 2^64 is unmeasurable, and this is a scheduling nudge, not a
 /// secret.
-fn jitter(span: i64) -> i64 {
+pub(crate) fn jitter(span: i64) -> i64 {
     if span <= 0 {
         return 0;
     }
@@ -673,6 +673,7 @@ pub async fn run_loops(
     shutdown: impl Future<Output = ()>,
 ) {
     let pool = ctx.db.clone();
+    let secrets = Arc::clone(&ctx.secrets);
     let messages_ctx = Ctx {
         db: ctx.db.clone(),
         secrets: Arc::clone(&ctx.secrets),
@@ -697,6 +698,7 @@ pub async fn run_loops(
         jobs.run_until(until()),
         messages.run_until(until()),
         send::refresh_until(&states, &pool, until()),
+        crate::feedback::poll::run_until(&pool, &secrets, until()),
         async {
             shutdown.await;
             let _ = stop.send(());

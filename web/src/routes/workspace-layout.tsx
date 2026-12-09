@@ -82,6 +82,7 @@ export default function WorkspaceLayout() {
         <WorkspaceLink slug={workspace.slug} to="/w/$slug/members" label="Members" />
         {admin ? (
           <>
+            <WorkspaceLink slug={workspace.slug} to="/w/$slug/feedback-sources" label="Feedback sources" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/api-keys" label="API keys" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/audit-log" label="Audit log" />
           </>
@@ -119,6 +120,7 @@ function WorkspaceLink({
     | "/w/$slug/campaigns"
     | "/w/$slug/brand-kit"
     | "/w/$slug/members"
+    | "/w/$slug/feedback-sources"
     | "/w/$slug/api-keys"
     | "/w/$slug/audit-log";
   label: string;

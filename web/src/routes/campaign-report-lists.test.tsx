@@ -107,7 +107,7 @@ test("all_time_is_an_open_range_and_a_custom_range_with_to_before_from_is_refuse
 
 test("the_csv_link_is_shown_to_an_admin_only_and_carries_the_kind_link_and_range", async ({ page, app }) => {
   const c = launched();
-  const seed = { reports: { [c.id]: REPORT }, recipients: { [c.id]: { opened: [who(1)] } } };
+  const seed = { reports: { [c.id]: { ...REPORT, feedback_collected: true } }, recipients: { [c.id]: { opened: [who(1)] } } };
   await openReport(page, app, seed, c, "opens");
   await expect(csv(page)).toHaveAttribute("href", `/api/v1/workspaces/11111111-1111-4111-8111-111111111111/campaigns/${c.id}/report/recipients.csv?kind=opened`);
   await expect(csv(page)).toHaveAttribute("download", "");
@@ -122,7 +122,7 @@ test("the_most_popular_link_is_marked_and_a_link_row_lists_that_links_clickers",
   const c = launched({ variants: TWO });
   const url = "https://example.test/sale";
   const recipients = { [c.id]: { clicked: [who(1, { detail: url, count: 3 }), who(2, { detail: "https://example.test/shoes?utm=spring" })] } };
-  await openReport(page, app, { reports: { [c.id]: REPORT }, recipients }, c, "links");
+  await openReport(page, app, { reports: { [c.id]: { ...REPORT, feedback_collected: true } }, recipients }, c, "links");
   const rows = page.getByRole("table", { name: "Clicks by link" }).getByRole("row");
   await expect(rows.nth(1)).toContainText("Most popular");
   await expect(rows.nth(2)).not.toContainText("Most popular");
@@ -161,13 +161,14 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
   const c = launched({ variants: TWO });
   const url = "https://example.test/sale";
   const seed = {
-    reports: { [c.id]: REPORT },
+    reports: { [c.id]: { ...REPORT, feedback_collected: true } },
     timelines: { [c.id]: { bucket: "day" as const, buckets: [day(1, 5, 2), day(2, 0, 0), day(3, 3, 1)] } },
     recipients: {
       [c.id]: {
         opened: [who(1), who(2, { email: null, variant: 1 })],
         clicked: [who(1, { detail: url })],
         bounced: [who(3, { count: null, detail: "550 5.1.1 no such mailbox" })],
+        complained: [who(5, { count: null, detail: "abuse report" })],
         unsubscribed: [who(4, { count: null })],
       },
     },
@@ -176,7 +177,7 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
   await openReport(page, app, seed, c, "overview");
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
-    for (const tab of ["overview", "opens", "links", "bounces", "unsubscribes", "domains"]) {
+    for (const tab of ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "domains"]) {
       await page.getByRole("navigation", { name: "Report sections" }).getByRole("link", { name: tab, exact: false }).first().click();
       await expect(page).toHaveURL(new RegExp(`tab=${tab}$`));
       if (tab === "opens") await expect(page.getByRole("table", { name: "First opened" })).toBeVisible();

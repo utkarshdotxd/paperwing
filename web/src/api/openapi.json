@@ -4103,6 +4103,315 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/feedback-sources": {
+      "get": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "operationId": "list_feedback_sources",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from the previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first. Never carries a private key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_FeedbackSourceView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          },
+          "422": {
+            "description": "a malformed cursor"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "operationId": "create_feedback_source",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFeedbackSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSourceView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          },
+          "409": {
+            "description": "feedback-source-name-taken"
+          },
+          "422": {
+            "description": "an invalid or missing field, or an unknown field"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/feedback-sources/{id}": {
+      "get": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "operationId": "get_feedback_source",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feedback source id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSourceView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such source in this workspace"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "summary": "A hard delete. What the source already applied to messages and the blocklist stays.",
+        "operationId": "delete_feedback_source",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feedback source id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such source in this workspace"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "operationId": "update_feedback_source",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feedback source id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFeedbackSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSourceView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such source in this workspace"
+          },
+          "409": {
+            "description": "feedback-source-name-taken"
+          },
+          "422": {
+            "description": "an invalid field, a null for a field that cannot be cleared, or an unknown field"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/feedback-sources/{id}/check": {
+      "post": {
+        "tags": [
+          "crate::feedback::routes"
+        ],
+        "summary": "One bounded look at OCI with this source's credentials: proves the key, the user and the\ncompartment work, and counts what it could see. It changes nothing.",
+        "operationId": "check_feedback_source",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Feedback source id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, good or bad: a refused credential is an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: feedback sources take admin"
+          },
+          "404": {
+            "description": "not a member, or no such source in this workspace"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/forms": {
       "get": {
         "tags": [
@@ -7421,6 +7730,10 @@
           "sent",
           "failed",
           "bounced",
+          "late_hard_bounces",
+          "soft_bounces",
+          "complaints",
+          "feedback_collected",
           "unique_opens",
           "unique_clicks",
           "unsubscribed",
@@ -7429,9 +7742,18 @@
           "variants"
         ],
         "properties": {
+          "bounce_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`bounced` over `sent` plus the messages that bounced at send time (those are not in `sent`);\n`None` when nothing was attempted."
+          },
           "bounced": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Addresses that are dead: bounced at send time, plus hard bounces the relay reported later\n(`late_hard_bounces`). Soft bounces are not in it."
           },
           "click_rate": {
             "type": [
@@ -7448,9 +7770,26 @@
             "format": "double",
             "description": "`unique_clicks` over `unique_opens`; `None` when nobody opened."
           },
+          "complaint_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:\nno data is not a clean record."
+          },
+          "complaints": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages the recipient reported as spam."
+          },
           "failed": {
             "type": "integer",
             "format": "int64"
+          },
+          "feedback_collected": {
+            "type": "boolean",
+            "description": "Whether a feedback source reads this workspace's relay: an enabled one that has read\nsuccessfully at least once. When `false`, late bounces and complaints are unknown, and the\nscreen says \"not collected\" and not 0."
           },
           "finished_at": {
             "type": [
@@ -7458,6 +7797,11 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "late_hard_bounces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hard bounces reported after the relay accepted the message (M3a). Part of `bounced`."
           },
           "launched_at": {
             "type": [
@@ -7484,6 +7828,11 @@
           "sent": {
             "type": "integer",
             "format": "int64"
+          },
+          "soft_bounces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Soft bounces reported after acceptance: mailbox full, server down. Not in `bounced`."
           },
           "total_opens": {
             "type": "integer",
@@ -8418,6 +8767,159 @@
           }
         }
       },
+      "FeedbackCheck": {
+        "type": "object",
+        "description": "What a connection check could see, or why it could not.",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_entries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Entries seen on the relay's suppression list (one is fetched). `null` on failure.",
+            "minimum": 0
+          },
+          "log_records": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Log records seen in the last hour that the reader keeps. `null` when the check failed.",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FeedbackSourceView": {
+        "type": "object",
+        "description": "A source as the API shows it. There is no private key field, on purpose.",
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "kind",
+          "region",
+          "tenancy_ocid",
+          "user_ocid",
+          "compartment_ocid",
+          "fingerprint",
+          "has_private_key",
+          "enabled",
+          "consecutive_failures",
+          "message"
+        ],
+        "properties": {
+          "compartment_ocid": {
+            "type": "string",
+            "description": "Where the email domain's logs live."
+          },
+          "consecutive_failures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tests and local development only; empty in production."
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "has_private_key": {
+            "type": "boolean",
+            "description": "Whether a private key is stored. The key itself is never returned."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`oci`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong on the last read, if it did. OCI's own words, trimmed; never a credential."
+          },
+          "last_error_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_polled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string",
+            "description": "One line on where the source stands."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique in the workspace."
+          },
+          "read_up_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Logs have been read up to here."
+          },
+          "region": {
+            "type": "string"
+          },
+          "relay_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The relay this reads for, if it is tied to one."
+          },
+          "tenancy_ocid": {
+            "type": "string"
+          },
+          "user_ocid": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "FieldKind": {
         "type": "string",
         "description": "How a field's value is typed, stored as snake_case text (a `check` constraint, not an enum).",
@@ -9324,6 +9826,67 @@
               "type": "string"
             },
             "description": "Required (1-200 distinct values) for `select` and `multi_select`; omit for every other kind."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewFeedbackSource": {
+        "type": "object",
+        "required": [
+          "name",
+          "region",
+          "tenancy_ocid",
+          "user_ocid",
+          "compartment_ocid",
+          "fingerprint",
+          "private_key"
+        ],
+        "properties": {
+          "compartment_ocid": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Default `true`."
+          },
+          "endpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A loopback URL, for tests and local development only."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The API key's fingerprint, as OCI shows it: sixteen hex pairs with colons."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique in the workspace."
+          },
+          "private_key": {
+            "type": "string",
+            "description": "An unencrypted RSA private key in PEM form. Stored encrypted and never returned."
+          },
+          "region": {
+            "type": "string",
+            "description": "An OCI region identifier such as `us-ashburn-1`."
+          },
+          "relay_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tenancy_ocid": {
+            "type": "string"
+          },
+          "user_ocid": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -10250,6 +10813,142 @@
           }
         }
       },
+      "Page_FeedbackSourceView": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A source as the API shows it. There is no private key field, on purpose.",
+              "required": [
+                "id",
+                "workspace_id",
+                "name",
+                "kind",
+                "region",
+                "tenancy_ocid",
+                "user_ocid",
+                "compartment_ocid",
+                "fingerprint",
+                "has_private_key",
+                "enabled",
+                "consecutive_failures",
+                "message"
+              ],
+              "properties": {
+                "compartment_ocid": {
+                  "type": "string",
+                  "description": "Where the email domain's logs live."
+                },
+                "consecutive_failures": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "endpoint": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tests and local development only; empty in production."
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "has_private_key": {
+                  "type": "boolean",
+                  "description": "Whether a private key is stored. The key itself is never returned."
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "`oci`."
+                },
+                "last_error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What went wrong on the last read, if it did. OCI's own words, trimmed; never a credential."
+                },
+                "last_error_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "last_ok_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "last_polled_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "One line on where the source stands."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Unique in the workspace."
+                },
+                "read_up_to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "Logs have been read up to here."
+                },
+                "region": {
+                  "type": "string"
+                },
+                "relay_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The relay this reads for, if it is tied to one."
+                },
+                "tenancy_ocid": {
+                  "type": "string"
+                },
+                "user_ocid": {
+                  "type": "string"
+                },
+                "workspace_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Page_Form": {
         "type": "object",
         "required": [
@@ -10886,7 +11585,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The link's URL for a link filter; the stored relay text for a bounce."
+                  "description": "The link's URL for a link filter; for a bounce, the relay text at send time, or the\nclass and category the relay reported later (`hard: bad-mailbox`)."
                 },
                 "email": {
                   "type": [
@@ -11088,7 +11787,8 @@
                 "id",
                 "scope",
                 "reason",
-                "created_at"
+                "created_at",
+                "source"
               ],
               "properties": {
                 "created_at": {
@@ -11146,6 +11846,10 @@
                 },
                 "scope": {
                   "$ref": "#/components/schemas/Scope"
+                },
+                "source": {
+                  "type": "string",
+                  "description": "Where it came from: empty for one a person added, `feedback` for one the relay reported."
                 },
                 "workspace_id": {
                   "type": [
@@ -11421,7 +12125,8 @@
           "opened",
           "clicked",
           "bounced",
-          "unsubscribed"
+          "unsubscribed",
+          "complained"
         ]
       },
       "RelayView": {
@@ -11535,7 +12240,7 @@
               "string",
               "null"
             ],
-            "description": "The link's URL for a link filter; the stored relay text for a bounce."
+            "description": "The link's URL for a link filter; for a bounce, the relay text at send time, or the\nclass and category the relay reported later (`hard: bad-mailbox`)."
           },
           "email": {
             "type": [
@@ -12012,7 +12717,8 @@
           "id",
           "scope",
           "reason",
-          "created_at"
+          "created_at",
+          "source"
         ],
         "properties": {
           "created_at": {
@@ -12070,6 +12776,10 @@
           },
           "scope": {
             "$ref": "#/components/schemas/Scope"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it came from: empty for one a person added, `feedback` for one the relay reported."
           },
           "workspace_id": {
             "type": [
@@ -12423,6 +13133,51 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateFeedbackSource": {
+        "type": "object",
+        "description": "A field left out is left alone. `relay_id` and `endpoint` may be `null`, which clears them; on\nany other field `null` is `422`.",
+        "properties": {
+          "compartment_ocid": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "private_key": {
+            "type": "string",
+            "description": "Absent keeps the stored key; a string replaces it. It cannot be cleared."
+          },
+          "region": {
+            "type": "string"
+          },
+          "relay_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tenancy_ocid": {
+            "type": "string"
+          },
+          "user_ocid": {
+            "type": "string"
           }
         },
         "additionalProperties": false

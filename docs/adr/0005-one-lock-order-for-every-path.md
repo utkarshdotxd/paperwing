@@ -322,7 +322,7 @@ a migration that adds a twelfth parent, a second child to an existing one, or th
 | `selection_snapshots` | not a class | its only child's rows are inserted once, by the transaction that minted the parent |
 | `api_keys` | not a class | one child, `selection_snapshots`, and no exclusive taker exists (below) |
 | `campaigns` | **not a class** — ruled in M2c R3, re-run and held by tests in R7 | two children, `messages` (`no action`) and `jobs` (`cascade`); a new parent as of `0033`. Its only deleter is `delete_campaign` with `where state = 'draft'`, which cannot match a campaign that has messages or one that has launched (a draft may keep an orphaned launch job from a schedule that was undone; the cascade removes it), and every child insert takes `for key share` once at the end of one statement. See the M2c table below |
-| `workspaces` | not a class | eighteen children since `0033` — it was seventeen after `0032`, fifteen before it, and thirteen before `0028` — and no exclusive taker (below) |
+| `workspaces` | not a class | nineteen children since `0037` (eighteen after `0033`) — it was seventeen after `0032`, fifteen before it, and thirteen before `0028` — and no exclusive taker (below) |
 | `users` | not a class | twelve foreign keys over eleven children (`suppressions` twice, created-by and lifted-by) and no exclusive taker (below) |
 | `relays` | **not a class** — the evidence is four tests, below | its only child is `relay_buckets`, and the one path that writes that child directly is `bucket::take`, whose two arms are ruled separately: the insert arm inverts but cannot cycle, and the update arm takes nothing on the parent at all |
 | `sending_domains` | not a parent at all | nothing references it, so no cascade reaches rows through it and the inversion this enumeration is over has nowhere to form. It is a child of `workspaces` and nothing else |
@@ -662,6 +662,52 @@ granted `A` first, on the uncommitted row.
   holds X's lock, and the flushes bounce `[X, Y]` and `[Y, X]`. Red-first by dropping the sort.
 - `a_bounce_flush_and_a_one_click_for_the_same_address_both_commit`: both arrival orders.
   Red-first by inserting the suppression before taking `A`.
+
+### M3a: the feedback tables, and the intake that writes through them
+
+`0037` added three edges, from `pg_constraint` and not from the migration text: `workspaces ->
+feedback_sources (c)`, `relays -> feedback_sources (n)` (the nullable relay link, `set null
+(relay_id)`) and `feedback_sources -> feedback_events (c)`. `workspaces` has nineteen children.
+`feedback_events.workspace_id` carries **no** foreign key of its own: the ledger names its source
+and the source names the workspace.
+
+**The intake's order is the bounce flush's.** `feedback::ingest` works in chunks of fifty. Per
+chunk it takes the address lock `A` for every address **in ascending key order, whatever order the
+events arrived in**, and only then, per event: the ledger row (`on conflict do nothing`), the
+`suppressions` row, the `messages` row. Address family first, then `messages`; it writes no
+`campaigns` row and no counter. A second multi-address writer that locks out of key order
+deadlocks with this one and with the flush.
+
+**The ledger is not a lock class.** Two intakes can only collide on a ledger row if they carry the
+same `(source_id, external_id)`, and an `external_id` belongs to one recipient, so both queue on that
+recipient's `A` before either writes it. Different sources never share a ledger key.
+
+**`feedback_sources` is a parent with a direct child writer, which is the inversion's shape, and it
+is not a cycle.** The intake writes the ledger (child) and is checked against the source row last,
+through `feedback_events_source_id_fkey`, with `for key share`. `delete_feedback_source` takes the
+source row and cascades to the ledger. The intake holds nothing the deletion asks for: its
+uncommitted ledger row is invisible to the cascade's scan, and its `A` locks are advisory and the
+deletion never asks for one. So the intake waits for the source row; when the deletion commits, the
+foreign key refuses with `23503` and the chunk rolls back, suppressions included. That error is the
+right outcome for a source that no longer exists. `40P01` would be wrong.
+`a_feedback_intake_and_the_deletion_of_its_source_do_not_deadlock` holds it.
+
+**The poller writes the source row in single statements** (cursors, due times, status, the lease),
+each autocommitted and none while holding another lock, so it is a leaf. Its `set` never names
+`workspace_id` or `relay_id`, so no referential trigger fires. `delete_relay`'s `set null` updates
+the source row with `for no key update`, which a cursor write queues behind for one statement.
+
+**Known and open.** A `messages` row is written by the campaign worker's outcome flush (no `A`)
+and by the intake (under `A`). The flush updates many rows in one statement, in no stated order,
+and a chunk updates several rows in one transaction, so two that both touch the same two messages
+in opposite orders can in principle deadlock. Feedback arrives minutes after the outcome flush, so
+it needs a message still unflushed when its bounce is read; Postgres aborts one side, the poll
+records the error and does not move its cursor, and the next poll repeats a window that is free to
+re-read. Carried, not fixed; ruling it out would mean ordering the flush's statement.
+
+- `two_feedback_intakes_over_the_same_addresses_in_opposite_orders_both_commit`
+- `a_feedback_intake_and_a_one_click_for_the_same_address_both_commit`
+- `a_feedback_intake_and_the_deletion_of_its_source_do_not_deadlock`
 
 ### The tripwire on `tags`, and what to check rather than predict
 
