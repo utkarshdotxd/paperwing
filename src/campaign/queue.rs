@@ -363,7 +363,7 @@ pub async fn record(
                 relay_id = coalesce(u.relay_id, m.relay_id),
                 response = coalesce(u.response, m.response),
                 error = u.error,
-                sent_at = case when u.status = 'sent' then now() else m.sent_at end,
+                sent_at = case when u.status in ('sent', 'bounced') then now() else m.sent_at end,
                 claim_token = null
            from unnest($1::uuid[], $2::text[], $3::text[], $4::int4[], $5::float8[], $6::uuid[],
                        $7::text[], $8::text[], $9::uuid[])

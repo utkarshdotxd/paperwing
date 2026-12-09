@@ -48,7 +48,7 @@ pub async fn domains(pool: &PgPool, c: &Campaign) -> ApiResult<ReportDomains> {
     .bind(c.id)
     .fetch_all(&mut *tx)
     .await
-    .map_err(guard::too_slow)?;
+    .map_err(guard::too_slow(c.id))?;
     tx.commit().await?;
     let mut domains: Vec<DomainRow> = rows
         .into_iter()
@@ -62,6 +62,11 @@ pub async fn domains(pool: &PgPool, c: &Campaign) -> ApiResult<ReportDomains> {
             },
         )
         .collect();
+    // Erased contacts are their own row, never folded into "other": taken out before the cut and put back after it.
+    let erased = domains
+        .iter()
+        .position(|d| d.domain.is_none())
+        .map(|i| domains.remove(i));
     if domains.len() > NAMED {
         let rest = domains.split_off(NAMED);
         domains.push(rest.into_iter().fold(
@@ -81,5 +86,6 @@ pub async fn domains(pool: &PgPool, c: &Campaign) -> ApiResult<ReportDomains> {
             },
         ));
     }
+    domains.extend(erased);
     Ok(ReportDomains { domains })
 }

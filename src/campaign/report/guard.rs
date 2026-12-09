@@ -20,11 +20,12 @@ pub async fn begin(pool: &PgPool) -> ApiResult<Transaction<'static, Postgres>> {
     Ok(tx)
 }
 
-/// `query_canceled` (a statement timeout) is the 503; anything else is as `?` would have made it.
-pub fn too_slow(e: sqlx::Error) -> ApiError {
-    match &e {
+/// `query_canceled` (a statement timeout) is the 503, logged with the campaign so the slow one can
+/// be found; anything else is as `?` would have made it.
+pub fn too_slow(campaign: uuid::Uuid) -> impl Fn(sqlx::Error) -> ApiError {
+    move |e| match &e {
         sqlx::Error::Database(d) if d.code().as_deref() == Some("57014") => {
-            tracing::warn!("a report read passed its timeout");
+            tracing::warn!(%campaign, "a report read passed its timeout");
             ApiError::ServiceUnavailable("report-too-slow")
         }
         _ => e.into(),

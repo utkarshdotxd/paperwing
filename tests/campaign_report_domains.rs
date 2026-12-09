@@ -178,6 +178,42 @@ async fn an_erased_contact_is_counted_under_null(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn an_erased_contact_stays_its_own_row_past_ten_domains(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws).await;
+    // Twelve domains with two sends each, so the erased contact's single send ranks last.
+    for d in 0..12 {
+        for n in 0..2 {
+            send(
+                &pool,
+                t.ws,
+                c,
+                d * 10 + n,
+                &format!("d{d:02}.test"),
+                false,
+                false,
+                false,
+            )
+            .await;
+        }
+    }
+    let who = send(&pool, t.ws, c, 500, "gone.test", false, false, false).await;
+    sqlx::query("delete from contacts where id = $1")
+        .bind(who)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = domains(&t, c).await;
+    let rows = r["domains"].as_array().unwrap();
+    // Ten named, "other" (two domains, four sends), then the erased row, kept apart.
+    assert_eq!(rows.len(), 12);
+    assert_eq!(rows[10]["domain"], "other");
+    assert_eq!(rows[10]["sent"], 4);
+    assert!(rows[11]["domain"].is_null());
+    assert_eq!(rows[11]["sent"], 1);
+}
+
+#[sqlx::test]
 async fn an_unsent_campaign_has_no_domains_and_another_workspaces_is_404(pool: PgPool) {
     let a = tenant(&pool, "a").await;
     let b = tenant(&pool, "b").await;

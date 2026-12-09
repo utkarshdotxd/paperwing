@@ -130,7 +130,7 @@ pub async fn timeline(pool: &PgPool, c: &Campaign, p: TimelineParams) -> ApiResu
     .bind(to)
     .fetch_all(&mut *tx)
     .await
-    .map_err(guard::too_slow)?;
+    .map_err(guard::too_slow(c.id))?;
     tx.commit().await?;
     Ok(ReportTimeline {
         bucket,

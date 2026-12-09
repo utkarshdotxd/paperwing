@@ -225,7 +225,7 @@ pub async fn recipients(
         .build_query_as()
         .fetch_all(&mut *tx)
         .await
-        .map_err(guard::too_slow)?;
+        .map_err(guard::too_slow(c.id))?;
     tx.commit().await?;
     let mut next_cursor = None;
     if rows.len() as i64 > limit {

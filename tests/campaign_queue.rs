@@ -1034,6 +1034,14 @@ async fn a_bounce_is_recorded_counted_and_suppressed_once(pool: PgPool) {
     record(&pool, &secrets(), &flush).await.expect("a replay");
 
     assert_eq!(row(&pool, m.id).await.0, "bounced");
+    // The report dates a bounce by this, so it must be when it bounced and not when it was queued.
+    let stamped: bool =
+        sqlx::query_scalar("select sent_at is not null from messages where id = $1")
+            .bind(m.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(stamped);
     assert_eq!(counters(&pool, c).await, ("sending".into(), 0, 0, 1, 0, 0));
     assert_eq!(
         suppressions_in(&pool, ws).await,
