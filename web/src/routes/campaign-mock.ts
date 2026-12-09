@@ -16,7 +16,12 @@ import type {
   CampaignSummary,
   Estimate,
   Options,
+  Range,
+  RecipientKind,
   Report,
+  ReportDomains,
+  ReportRecipient,
+  Timeline,
 } from "./campaign-model";
 import type { CampaignSource, Res } from "./campaign-source";
 
@@ -28,6 +33,16 @@ export type MockState = {
   estimate: Estimate;
   /** Each campaign's report by campaign id; one with none answers zeros and no links. */
   reports: Record<string, Report>;
+  /** Each campaign's timeline by campaign id; one with none answers no buckets. */
+  timelines: Record<string, Timeline>;
+  /** Each campaign's recipients by campaign id and kind, newest first; a list with none answers empty. */
+  recipients: Record<string, Partial<Record<RecipientKind, ReportRecipient[]>>>;
+  /** Each campaign's domain breakdown by campaign id; one with none answers no rows. */
+  domains: Record<string, ReportDomains>;
+  /** How many recipients a page holds; the cursor the mock hands out is an offset. */
+  pageSize: number;
+  /** What every report read answers instead of the numbers, e.g. a 503 `report-too-slow`. */
+  reportRefusal?: unknown;
   /** What `update` answers instead of saving, e.g. a 409 `campaign-state`. */
   updateRefusal?: unknown;
   /** What `test` answers instead of queueing. */
@@ -58,7 +73,22 @@ const present = (vs: { subject: string; template_id: string; from_name?: string 
   vs.map((v) => ({ ...v, from_name: v.from_name ?? null }));
 
 const NONE = { total: 0, queued: 0, sent: 0, failed: 0, bounced: 0, unknown: 0, skipped: 0 };
-const NO_REPORT: Report = { sent: 0, failed: 0, bounced: 0, unique_opens: 0, unique_clicks: 0, unsubscribed: 0, links: [] };
+const NO_REPORT: Report = {
+  sent: 0,
+  failed: 0,
+  bounced: 0,
+  unique_opens: 0,
+  unique_clicks: 0,
+  unsubscribed: 0,
+  total_opens: 0,
+  open_rate: null,
+  click_rate: null,
+  click_to_open_rate: null,
+  launched_at: null,
+  finished_at: null,
+  variants: [],
+  links: [],
+};
 
 /** A fresh draft, as `POST /campaigns` makes one. Tests use it to build seeds. */
 export function blankCampaign(ws: string, over: Partial<Campaign> & { name: string }): Campaign {
@@ -89,14 +119,24 @@ export function blankCampaign(ws: string, over: Partial<Campaign> & { name: stri
   };
 }
 
-const summary = (c: Campaign): CampaignSummary => ({
+/** The list's figures come from the campaign's seeded report, as the server's come from its messages. */
+const summary = (c: Campaign, r: Report = NO_REPORT): CampaignSummary => ({
   id: c.id,
   name: c.name,
   state: c.state,
   send_at: c.schedule?.send_at ?? null,
   counts: c.counts,
+  unique_opens: r.unique_opens,
+  unique_clicks: r.unique_clicks,
+  unsubscribed: r.unsubscribed,
+  open_rate: r.open_rate,
+  click_rate: r.click_rate,
   updated_at: c.updated_at,
 });
+
+/** Whether the instant lies in the range; an open end admits everything on its side. */
+const within = (at: string, r: Range) =>
+  (r.from === null || at >= r.from) && (r.to === null || at <= r.to);
 
 export function mockCampaignSource(seed: Partial<MockState> = {}): CampaignSource {
   const s: MockState = {
@@ -104,6 +144,10 @@ export function mockCampaignSource(seed: Partial<MockState> = {}): CampaignSourc
     options: { lists: [], segments: [], sendingDomains: [], templates: [] },
     estimate: { count: 1234, exact: true },
     reports: {},
+    timelines: {},
+    recipients: {},
+    domains: {},
+    pageSize: 50,
     delayMs: 0,
     ...seed,
   };
@@ -144,7 +188,7 @@ export function mockCampaignSource(seed: Partial<MockState> = {}): CampaignSourc
       const from = Number(q.after ?? 0) || 0;
       const to = from + (q.limit ?? 50);
       return ok({
-        data: mine.slice(from, to).map(summary),
+        data: mine.slice(from, to).map((c) => summary(c, s.reports[c.id])),
         next_cursor: to < mine.length ? String(to) : null,
       });
     },
@@ -234,7 +278,33 @@ export function mockCampaignSource(seed: Partial<MockState> = {}): CampaignSourc
         c.awaiting_winner = false;
         return ok(structuredClone(c));
       }),
-    report: (ws, id) => on(ws, id, (c) => ok(structuredClone(s.reports[c.id] ?? NO_REPORT))),
+    report: (ws, id) => on(ws, id, (c) => (s.reportRefusal !== undefined ? no(s.reportRefusal) : ok(structuredClone(s.reports[c.id] ?? NO_REPORT)))),
+    timeline: (ws, id, q) =>
+      on(ws, id, (c) => {
+        if (s.reportRefusal !== undefined) return no(s.reportRefusal);
+        const t = s.timelines[c.id] ?? { bucket: q.bucket ?? "day", buckets: [] };
+        return ok(structuredClone({ ...t, buckets: t.buckets.filter((b) => within(b.at, q.range)) }));
+      }),
+    recipients: (ws, id, q) =>
+      on(ws, id, (c) => {
+        if (s.reportRefusal !== undefined) return no(s.reportRefusal);
+        const url =
+          q.link === undefined
+            ? undefined
+            : (s.reports[c.id] ?? NO_REPORT).links.find((l) => l.variant === q.variant && l.link === q.link)?.url;
+        const all = (s.recipients[c.id]?.[q.kind] ?? []).filter(
+          (r) =>
+            (q.variant === undefined || r.variant === q.variant) &&
+            (url === undefined || r.detail === url) &&
+            within(r.at, q.range),
+        );
+        const from = q.cursor === undefined ? 0 : Number(q.cursor);
+        const next = from + s.pageSize;
+        return ok(structuredClone({ data: all.slice(from, next), next_cursor: next < all.length ? String(next) : null }));
+      }),
+    domains: (ws, id) =>
+      on(ws, id, (c) => (s.reportRefusal !== undefined ? no(s.reportRefusal) : ok(structuredClone(s.domains[c.id] ?? { domains: [] })))),
+    csvUrl: (ws, id, q) => `/csv/${ws}/${id}/${q.kind}?${new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (k === "range" ? [["from", (v as Range).from ?? ""], ["to", (v as Range).to ?? ""]] : [[k, String(v)]])))}`,
     options: async () => {
       await wait();
       return ok(structuredClone(s.options));

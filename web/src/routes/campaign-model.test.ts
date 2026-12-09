@@ -10,6 +10,8 @@ import {
   type Action,
   type CampaignState,
   actionsFor,
+  percent,
+  rangePresets,
   awaitingWinner,
   canEdit,
   fieldErrors,
@@ -244,4 +246,22 @@ test("an_estimate_reads_as_a_count_or_as_too_many_to_count", () => {
   expect(estimateText({ count: 1, exact: true })).toBe("1 recipient");
   expect(estimateText({ count: 1200, exact: false })).toBe("About 1,200 recipients");
   expect(estimateText({ count: null, exact: false })).toBe("Too many to count quickly");
+});
+
+test("a rate is a percentage with one decimal, and a dash when there is nothing to divide by", () => {
+  expect(percent(null)).toBe("—");
+  expect(percent(0)).toBe("0%");
+  expect(percent(0.5)).toBe("50%");
+  expect(percent(0.1234)).toBe("12.3%");
+  expect(percent(2 / 3)).toBe("66.7%");
+  expect(percent(1)).toBe("100%");
+});
+
+test("the range presets give an open range for all time and a window ending now for the rest", () => {
+  const now = new Date("2026-12-09T12:00:00.000Z");
+  const by = Object.fromEntries(rangePresets.map((p) => [p.label, p.range(now)]));
+  expect(by["All time"]).toEqual({ from: null, to: null });
+  expect(by["Last 24 hours"]).toEqual({ from: "2026-12-08T12:00:00.000Z", to: "2026-12-09T12:00:00.000Z" });
+  expect(by["Last 7 days"]).toEqual({ from: "2026-12-02T12:00:00.000Z", to: "2026-12-09T12:00:00.000Z" });
+  expect(by["Last 30 days"]).toEqual({ from: "2026-11-09T12:00:00.000Z", to: "2026-12-09T12:00:00.000Z" });
 });

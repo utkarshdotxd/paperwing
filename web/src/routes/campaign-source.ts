@@ -23,16 +23,24 @@ import type {
   Page,
   Present,
   PreviewRequest,
+  Range,
+  RecipientKind,
   Report,
+  ReportDomains,
+  ReportRecipient,
   ScheduleRequest,
   TestSendRequest,
   TestSendResult,
+  Timeline,
   UpdateCampaign,
   WinnerRequest,
 } from "./campaign-model";
 
 /** A call's answer. A refusal carries the problem body as the server would write it. */
 export type Res<T> = { ok: true; data: T } | { ok: false; error: unknown };
+
+/** Which recipients a list or its CSV covers: a kind, optionally one variant and one link, in a range. */
+export type RecipientQuery = { kind: RecipientKind; variant?: number; link?: number; range: Range };
 
 export type CampaignSource = {
   list: (ws: string, q?: { after?: string; limit?: number }) => Promise<Res<Page<CampaignSummary>>>;
@@ -50,6 +58,15 @@ export type CampaignSource = {
   cancel: (ws: string, id: string) => Promise<Res<Campaign>>;
   winner: (ws: string, id: string, body: WinnerRequest) => Promise<Res<Campaign>>;
   report: (ws: string, id: string) => Promise<Res<Report>>;
+  timeline: (ws: string, id: string, q: { range: Range; bucket?: "hour" | "day" }) => Promise<Res<Timeline>>;
+  recipients: (
+    ws: string,
+    id: string,
+    q: RecipientQuery & { cursor?: string },
+  ) => Promise<Res<Page<ReportRecipient>>>;
+  domains: (ws: string, id: string) => Promise<Res<ReportDomains>>;
+  /** The CSV of the same rows as `recipients`: a link for the browser to download, never fetched here. */
+  csvUrl: (ws: string, id: string, q: RecipientQuery) => string;
   options: (ws: string) => Promise<Res<Options>>;
 };
 
@@ -65,6 +82,16 @@ async function res<W>(
 }
 
 const C = "/api/v1/workspaces/{workspace_id}/campaigns/{id}" as const;
+const R = `${C}/report` as const;
+
+/** `from` and `to` only when set: an open end is an absent parameter. */
+const rangeQuery = (r: Range) => ({ ...(r.from ? { from: r.from } : {}), ...(r.to ? { to: r.to } : {}) });
+const recipientQuery = (q: RecipientQuery) => ({
+  kind: q.kind,
+  ...(q.variant === undefined ? {} : { variant: q.variant }),
+  ...(q.link === undefined ? {} : { link: q.link }),
+  ...rangeQuery(q.range),
+});
 const at = (ws: string, id: string) => ({ params: { path: { workspace_id: ws, id } } });
 
 // shortcut: the first 200 of each pick-list, the largest page the server allows; a workspace with
@@ -98,7 +125,27 @@ export const campaignSource: CampaignSource = {
   resume: (ws, id) => res(api.POST(`${C}/resume`, at(ws, id))),
   cancel: (ws, id) => res(api.POST(`${C}/cancel`, at(ws, id))),
   winner: (ws, id, body) => res(api.POST(`${C}/winner`, { ...at(ws, id), body })),
-  report: (ws, id) => res(api.GET(`${C}/report`, at(ws, id))),
+  report: (ws, id) => res(api.GET(R, at(ws, id))),
+  timeline: (ws, id, q) =>
+    res(
+      api.GET(`${R}/timeline`, {
+        params: { path: { workspace_id: ws, id }, query: { ...rangeQuery(q.range), ...(q.bucket ? { bucket: q.bucket } : {}) } },
+      }),
+    ),
+  recipients: (ws, id, q) =>
+    res(
+      api.GET(`${R}/recipients`, {
+        params: {
+          path: { workspace_id: ws, id },
+          query: { ...recipientQuery(q), ...(q.cursor ? { cursor: q.cursor } : {}) },
+        },
+      }),
+    ),
+  domains: (ws, id) => res(api.GET(`${R}/domains`, at(ws, id))),
+  csvUrl: (ws, id, q) =>
+    `/api/v1/workspaces/${ws}/campaigns/${id}/report/recipients.csv?${new URLSearchParams(
+      Object.entries(recipientQuery(q)).map(([k, v]) => [k, String(v)]),
+    )}`,
   options: async (ws) => {
     const params = { params: { path: { workspace_id: ws }, query: FIRST } };
     const [lists, segments, domains, templates] = await Promise.all([

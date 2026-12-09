@@ -14,7 +14,7 @@ import { Alert, Field } from "../components/field";
 import { Skeleton } from "../components/skeleton";
 import { TableScroller } from "../components/table-scroller";
 import { atLeast, type Role } from "../lib/roles";
-import { type CampaignState, type CampaignSummary, actionsFor } from "./campaign-model";
+import { type CampaignState, type CampaignSummary, actionsFor, percent } from "./campaign-model";
 import { campaignSource } from "./campaign-source";
 import { useWorkspace } from "./workspace-layout";
 
@@ -145,6 +145,11 @@ function AllCampaigns({ ws, slug, role }: { ws: string; slug: string; role: Role
                     <th scope="col" className={th}>
                       Sent
                     </th>
+                    {["Opened", "Clicked", "Unsubscribed", "Bounced", "Open rate", "Click rate"].map((h) => (
+                      <th key={h} scope="col" className={`${th} text-right`}>
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -200,6 +205,18 @@ function Row({ c, slug, role }: { c: CampaignSummary; slug: string; role: Role }
       <td className="py-2 pe-3 tabular-nums">
         {c.counts.sent} / {c.counts.total}
       </td>
+      {[
+        c.unique_opens,
+        c.unique_clicks,
+        c.unsubscribed,
+        c.counts.bounced,
+        percent(c.open_rate),
+        percent(c.click_rate),
+      ].map((v, i) => (
+        <td key={i} className="py-2 pe-3 text-right tabular-nums">
+          {v}
+        </td>
+      ))}
     </tr>
   );
 }

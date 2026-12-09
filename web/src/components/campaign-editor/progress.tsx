@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "../button";
@@ -10,7 +11,6 @@ import { type Campaign, actionsFor, awaitingWinner } from "../../routes/campaign
 import type { CampaignSource, Res } from "../../routes/campaign-source";
 import { StateBadge, campaignProblem, campaignsKey, showInstant } from "../../routes/campaigns";
 import { Preview } from "./preview";
-import { CampaignReport } from "./report";
 import { Problem, Section } from "./section";
 import { TestSend } from "./test-send";
 
@@ -111,7 +111,7 @@ export function CampaignProgress({
 
       {picking ? (
         <Section title="Pick the winner">
-          <p className="mt-4">Each variant&apos;s link clicks are in the report below.</p>
+          <p className="mt-4">Each variant&apos;s opens and clicks are in the report below.</p>
           <ul className="mt-4 space-y-3">
             {c.variants.map((v, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-3">
@@ -185,14 +185,19 @@ export function CampaignProgress({
 
       {/* Below the picker and the verbs, so the picker's "report below" is true. */}
       {c.launched_at !== null ? (
-        <CampaignReport
-          ws={ws}
-          id={c.id}
-          state={c.state}
-          variantCount={c.variants.length}
-          source={source}
-          slug={slug}
-        />
+        <Section title="Report">
+          <p className="mt-4">Opens, clicks, bounces, unsubscribes and recipient domains, with the lists behind each.</p>
+          <p className="mt-4">
+            <Link
+              to="/w/$slug/campaigns/$campaignId/report"
+              params={{ slug, campaignId: c.id }}
+              search={{ tab: "overview" }}
+              className="text-accent-text underline"
+            >
+              Open the full report
+            </Link>
+          </p>
+        </Section>
       ) : null}
 
       {can.includes("test") ? (

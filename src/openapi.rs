@@ -277,7 +277,7 @@ const DOCS_PATH: &str = "/api/v1/docs";
         crate::campaign::report::timeline::TimelinePoint,
         crate::campaign::report::timeline::Bucket,
         crate::campaign::report::recipients::ReportRecipient,
-        crate::campaign::report::recipients::Kind,
+        crate::campaign::report::recipients::RecipientKind,
         crate::campaign::report::domains::ReportDomains,
         crate::campaign::report::domains::DomainRow,
         crate::campaign::routes::NewCampaign,

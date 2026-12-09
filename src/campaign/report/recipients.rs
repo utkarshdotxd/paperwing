@@ -20,20 +20,20 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind {
+pub enum RecipientKind {
     Opened,
     Clicked,
     Bounced,
     Unsubscribed,
 }
 
-impl Kind {
+impl RecipientKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            Kind::Opened => "opened",
-            Kind::Clicked => "clicked",
-            Kind::Bounced => "bounced",
-            Kind::Unsubscribed => "unsubscribed",
+            RecipientKind::Opened => "opened",
+            RecipientKind::Clicked => "clicked",
+            RecipientKind::Bounced => "bounced",
+            RecipientKind::Unsubscribed => "unsubscribed",
         }
     }
 }
@@ -41,7 +41,7 @@ impl Kind {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RecipientsParams {
-    pub kind: Kind,
+    pub kind: RecipientKind,
     /// 0-based. Required with `link`; otherwise narrows to one variant.
     pub variant: Option<i16>,
     /// 0-based position in the variant's link table; only with `kind=clicked`.
@@ -85,7 +85,7 @@ pub async fn validate(
     let Some(link) = p.link else {
         return Ok(None);
     };
-    let (Some(variant), Kind::Clicked) = (p.variant, p.kind) else {
+    let (Some(variant), RecipientKind::Clicked) = (p.variant, p.kind) else {
         return Err(ApiError::Unprocessable("unknown-link"));
     };
     let tables = frozen_column(pool, c.workspace_id, c.id)
@@ -115,7 +115,7 @@ pub fn rows_query(
         "select r.message_id, r.contact_id, c.email, r.variant, r.at, r.count, r.detail from (",
     );
     match (p.kind, p.link) {
-        (Kind::Opened, _) => {
+        (RecipientKind::Opened, _) => {
             q.push(
                 "select m.id message_id, m.contact_id, m.variant, m.opened_at at,
                         greatest(m.opens, 1)::bigint count, null::text detail
@@ -123,7 +123,7 @@ pub fn rows_query(
             );
             tenant(&mut q, c);
         }
-        (Kind::Clicked, None) => {
+        (RecipientKind::Clicked, None) => {
             q.push(
                 "select m.id message_id, m.contact_id, m.variant, m.clicked_at at,
                         m.clicks::bigint count, null::text detail
@@ -131,7 +131,7 @@ pub fn rows_query(
             );
             tenant(&mut q, c);
         }
-        (Kind::Clicked, Some(link)) => {
+        (RecipientKind::Clicked, Some(link)) => {
             q.push(
                 "select m.id message_id, m.contact_id, m.variant, k.first_at at,
                         k.clicks::bigint count, ",
@@ -150,7 +150,7 @@ pub fn rows_query(
                 .push_bind(c.id);
             q.push(" and m.campaign_id = ").push_bind(c.id);
         }
-        (Kind::Bounced, _) => {
+        (RecipientKind::Bounced, _) => {
             q.push(
                 "select m.id message_id, m.contact_id, m.variant, coalesce(m.sent_at, m.created_at) at,
                         null::bigint count, m.error detail
@@ -158,7 +158,7 @@ pub fn rows_query(
             );
             tenant(&mut q, c);
         }
-        (Kind::Unsubscribed, _) => {
+        (RecipientKind::Unsubscribed, _) => {
             q.push(
                 "select m.id message_id, m.contact_id, m.variant, u.at at,
                         null::bigint count, null::text detail
