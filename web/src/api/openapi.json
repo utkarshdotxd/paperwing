@@ -7730,6 +7730,10 @@
           "sent",
           "failed",
           "bounced",
+          "late_hard_bounces",
+          "soft_bounces",
+          "complaints",
+          "feedback_collected",
           "unique_opens",
           "unique_clicks",
           "unsubscribed",
@@ -7738,9 +7742,18 @@
           "variants"
         ],
         "properties": {
+          "bounce_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`bounced` over `sent`; `None` when nothing was sent."
+          },
           "bounced": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Addresses that are dead: bounced at send time, plus hard bounces the relay reported later\n(`late_hard_bounces`). Soft bounces are not in it."
           },
           "click_rate": {
             "type": [
@@ -7757,9 +7770,26 @@
             "format": "double",
             "description": "`unique_clicks` over `unique_opens`; `None` when nobody opened."
           },
+          "complaint_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:\nno data is not a clean record."
+          },
+          "complaints": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages the recipient reported as spam."
+          },
           "failed": {
             "type": "integer",
             "format": "int64"
+          },
+          "feedback_collected": {
+            "type": "boolean",
+            "description": "Whether a feedback source reads this workspace's relay: an enabled one that has read\nsuccessfully at least once. When `false`, late bounces and complaints are unknown, and the\nscreen says \"not collected\" and not 0."
           },
           "finished_at": {
             "type": [
@@ -7767,6 +7797,11 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "late_hard_bounces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hard bounces reported after the relay accepted the message (M3a). Part of `bounced`."
           },
           "launched_at": {
             "type": [
@@ -7793,6 +7828,11 @@
           "sent": {
             "type": "integer",
             "format": "int64"
+          },
+          "soft_bounces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Soft bounces reported after acceptance: mailbox full, server down. Not in `bounced`."
           },
           "total_opens": {
             "type": "integer",
@@ -11545,7 +11585,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The link's URL for a link filter; the stored relay text for a bounce."
+                  "description": "The link's URL for a link filter; for a bounce, the relay text at send time, or the\nclass and category the relay reported later (`hard: bad-mailbox`)."
                 },
                 "email": {
                   "type": [
@@ -12080,7 +12120,8 @@
           "opened",
           "clicked",
           "bounced",
-          "unsubscribed"
+          "unsubscribed",
+          "complained"
         ]
       },
       "RelayView": {
@@ -12194,7 +12235,7 @@
               "string",
               "null"
             ],
-            "description": "The link's URL for a link filter; the stored relay text for a bounce."
+            "description": "The link's URL for a link filter; for a bounce, the relay text at send time, or the\nclass and category the relay reported later (`hard: bad-mailbox`)."
           },
           "email": {
             "type": [

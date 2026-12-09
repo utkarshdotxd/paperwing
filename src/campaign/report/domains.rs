@@ -37,7 +37,7 @@ pub async fn domains(pool: &PgPool, c: &Campaign) -> ApiResult<ReportDomains> {
                 count(*) filter (where m.status = 'sent'),
                 count(*) filter (where m.opened_at is not null),
                 count(*) filter (where m.clicked_at is not null),
-                count(*) filter (where m.status = 'bounced')
+                count(*) filter (where m.status = 'bounced' or m.bounce_class = 'hard')
          from messages m
          left join contacts c on c.workspace_id = m.workspace_id and c.id = m.contact_id
          where m.workspace_id = $1 and m.campaign_id = $2

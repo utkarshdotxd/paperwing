@@ -26,7 +26,24 @@ use super::{Campaign, frozen_column, frozen_links};
 pub struct CampaignReport {
     pub sent: i64,
     pub failed: i64,
+    /// Addresses that are dead: bounced at send time, plus hard bounces the relay reported later
+    /// (`late_hard_bounces`). Soft bounces are not in it.
     pub bounced: i64,
+    /// Hard bounces reported after the relay accepted the message (M3a). Part of `bounced`.
+    pub late_hard_bounces: i64,
+    /// Soft bounces reported after acceptance: mailbox full, server down. Not in `bounced`.
+    pub soft_bounces: i64,
+    /// Messages the recipient reported as spam.
+    pub complaints: i64,
+    /// `bounced` over `sent`; `None` when nothing was sent.
+    pub bounce_rate: Option<f64>,
+    /// `complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:
+    /// no data is not a clean record.
+    pub complaint_rate: Option<f64>,
+    /// Whether a feedback source reads this workspace's relay: an enabled one that has read
+    /// successfully at least once. When `false`, late bounces and complaints are unknown, and the
+    /// screen says "not collected" and not 0.
+    pub feedback_collected: bool,
     /// Messages opened at least once. A click also counts as an open, so a recipient whose mail
     /// app blocks images is counted once they click. Approximate: a mail client may preload the
     /// pixel, and one that blocks images never loads it.
@@ -83,15 +100,34 @@ pub struct LinkReport {
     pub unique_clicks: i64,
 }
 
+/// One variant's grouped row. The last three are what the relay reported afterwards (M3a).
+#[derive(sqlx::FromRow)]
+struct VariantRow {
+    variant: i16,
+    sent: i64,
+    unique_opens: i64,
+    unique_clicks: i64,
+    total_opens: i64,
+    late_hard: i64,
+    soft: i64,
+    complaints: i64,
+}
+
 pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
     // One grouped read: the campaign's figures are the sums of the variants', so the two cannot
-    // disagree. `greatest(opens, 1)` because a click sets `opened_at` and leaves `opens` at 0.
-    let per_variant: Vec<(i16, i64, i64, i64, i64)> = sqlx::query_as(
+    // disagree. `greatest(opens, 1)` because a click sets `opened_at` and leaves `opens` at 0. A
+    // message that bounced at send time has status `bounced` and is already in the counter, so a
+    // late hard bounce is counted only on a message the send itself called `sent`.
+    let per_variant: Vec<VariantRow> = sqlx::query_as(
         "select variant,
-                count(*) filter (where status = 'sent'),
-                count(*) filter (where opened_at is not null),
-                count(*) filter (where clicked_at is not null),
+                count(*) filter (where status = 'sent') sent,
+                count(*) filter (where opened_at is not null) unique_opens,
+                count(*) filter (where clicked_at is not null) unique_clicks,
                 coalesce(sum(greatest(opens, 1)) filter (where opened_at is not null), 0)::bigint
+                    total_opens,
+                count(*) filter (where status = 'sent' and bounce_class = 'hard') late_hard,
+                count(*) filter (where status = 'sent' and bounce_class = 'soft') soft,
+                count(*) filter (where complained_at is not null) complaints
          from messages where workspace_id = $1 and campaign_id = $2
          group by variant order by variant",
     )
@@ -99,20 +135,29 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
     .bind(c.id)
     .fetch_all(db)
     .await?;
+    let late_hard_bounces: i64 = per_variant.iter().map(|r| r.late_hard).sum();
+    let soft_bounces: i64 = per_variant.iter().map(|r| r.soft).sum();
+    let complaints: i64 = per_variant.iter().map(|r| r.complaints).sum();
     let variants: Vec<VariantReport> = per_variant
         .into_iter()
-        .map(
-            |(variant, sent, unique_opens, unique_clicks, total_opens)| VariantReport {
-                variant,
-                sent,
-                unique_opens,
-                unique_clicks,
-                total_opens,
-                open_rate: rate(unique_opens, sent),
-                click_rate: rate(unique_clicks, sent),
-            },
-        )
+        .map(|r| VariantReport {
+            variant: r.variant,
+            sent: r.sent,
+            unique_opens: r.unique_opens,
+            unique_clicks: r.unique_clicks,
+            total_opens: r.total_opens,
+            open_rate: rate(r.unique_opens, r.sent),
+            click_rate: rate(r.unique_clicks, r.sent),
+        })
         .collect();
+    let feedback_collected: bool = sqlx::query_scalar(
+        "select exists (select 1 from feedback_sources
+                        where workspace_id = $1 and enabled and last_ok_at is not null)",
+    )
+    .bind(c.workspace_id)
+    .fetch_one(db)
+    .await?;
+    let bounced = c.bounced + late_hard_bounces;
     let unique_opens: i64 = variants.iter().map(|v| v.unique_opens).sum();
     let unique_clicks: i64 = variants.iter().map(|v| v.unique_clicks).sum();
     let total_opens: i64 = variants.iter().map(|v| v.total_opens).sum();
@@ -169,7 +214,17 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
     Ok(CampaignReport {
         sent: c.sent,
         failed: c.failed,
-        bounced: c.bounced,
+        bounced,
+        late_hard_bounces,
+        soft_bounces,
+        complaints,
+        bounce_rate: rate(bounced, c.sent),
+        complaint_rate: if feedback_collected {
+            rate(complaints, c.sent)
+        } else {
+            None
+        },
+        feedback_collected,
         unique_opens,
         unique_clicks,
         unsubscribed,

@@ -1961,7 +1961,16 @@ export interface components {
             variant?: number | null;
         };
         CampaignReport: {
-            /** Format: int64 */
+            /**
+             * Format: double
+             * @description `bounced` over `sent`; `None` when nothing was sent.
+             */
+            bounce_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Addresses that are dead: bounced at send time, plus hard bounces the relay reported later
+             *     (`late_hard_bounces`). Soft bounces are not in it.
+             */
             bounced: number;
             /** Format: double */
             click_rate?: number | null;
@@ -1970,10 +1979,32 @@ export interface components {
              * @description `unique_clicks` over `unique_opens`; `None` when nobody opened.
              */
             click_to_open_rate?: number | null;
+            /**
+             * Format: double
+             * @description `complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:
+             *     no data is not a clean record.
+             */
+            complaint_rate?: number | null;
+            /**
+             * Format: int64
+             * @description Messages the recipient reported as spam.
+             */
+            complaints: number;
             /** Format: int64 */
             failed: number;
+            /**
+             * @description Whether a feedback source reads this workspace's relay: an enabled one that has read
+             *     successfully at least once. When `false`, late bounces and complaints are unknown, and the
+             *     screen says "not collected" and not 0.
+             */
+            feedback_collected: boolean;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int64
+             * @description Hard bounces reported after the relay accepted the message (M3a). Part of `bounced`.
+             */
+            late_hard_bounces: number;
             /** Format: date-time */
             launched_at?: string | null;
             /**
@@ -1988,6 +2019,11 @@ export interface components {
             open_rate?: number | null;
             /** Format: int64 */
             sent: number;
+            /**
+             * Format: int64
+             * @description Soft bounces reported after acceptance: mailbox full, server down. Not in `bounced`.
+             */
+            soft_bounces: number;
             /**
              * Format: int64
              * @description Opens, repeats included. A message that was only clicked counts one.
@@ -3480,7 +3516,10 @@ export interface components {
                  * @description Opens or clicks; `None` for a bounce or an unsubscribe.
                  */
                 count?: number | null;
-                /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+                /**
+                 * @description The link's URL for a link filter; for a bounce, the relay text at send time, or the
+                 *     class and category the relay reported later (`hard: bad-mailbox`).
+                 */
                 detail?: string | null;
                 /** @description `None` once the contact has been erased; the message row stays. */
                 email?: string | null;
@@ -3667,7 +3706,7 @@ export interface components {
          */
         Reason: "unsubscribed_all" | "bounced" | "complained" | "manual" | "gdpr_erasure";
         /** @enum {string} */
-        RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed";
+        RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed" | "complained";
         /**
          * @description A relay as the API shows it. There is no password field, on purpose: `has_password` is all an
          *     operator may learn about it.
@@ -3711,7 +3750,10 @@ export interface components {
              * @description Opens or clicks; `None` for a bounce or an unsubscribe.
              */
             count?: number | null;
-            /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+            /**
+             * @description The link's URL for a link filter; for a bounce, the relay text at send time, or the
+             *     class and category the relay reported later (`hard: bad-mailbox`).
+             */
             detail?: string | null;
             /** @description `None` once the contact has been erased; the message row stays. */
             email?: string | null;
