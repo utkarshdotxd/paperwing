@@ -34,7 +34,7 @@ use crate::{
 };
 
 /// A chunk is flushed to the client once it holds this many bytes.
-const CHUNK_BYTES: usize = 32 * 1024;
+pub const CHUNK_BYTES: usize = 32 * 1024;
 
 /// Chunks the producer may be ahead of the client. With `CHUNK_BYTES` this is the whole of what
 /// an export holds, however many contacts it covers.
@@ -53,7 +53,7 @@ pub const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 /// pool and so answers 503. Whoever changes either number has to look at the other.
 pub const MAX_CONCURRENT_EXPORTS: usize = 4;
 
-type Chunk = Result<Vec<u8>, std::io::Error>;
+pub type Chunk = Result<Vec<u8>, std::io::Error>;
 
 /// What the audit row needs that the stream does not know. `filter` is the document **already
 /// redacted** by the caller: this module never sees the search text.
@@ -108,7 +108,7 @@ pub fn push_cell(out: &mut String, cell: &str) {
     }
 }
 
-fn push_row<'a>(out: &mut String, cells: impl IntoIterator<Item = &'a str>) {
+pub fn push_row<'a>(out: &mut String, cells: impl IntoIterator<Item = &'a str>) {
     for (i, cell) in cells.into_iter().enumerate() {
         if i > 0 {
             out.push(',');
@@ -219,32 +219,100 @@ pub struct Export {
 /// lowers the ceiling for good, and only a restart would raise it again.
 pub fn start(
     pool: PgPool,
-    mut conn: PoolConnection<Postgres>,
+    conn: PoolConnection<Postgres>,
     job: Export,
     audit: Audit,
     send_timeout: Duration,
     permit: OwnedSemaphorePermit,
 ) -> Body {
+    let workspace_id = job.workspace_id;
+    stream(
+        pool,
+        conn,
+        workspace_id,
+        StreamAudit {
+            meta: audit.meta,
+            actor: audit.actor,
+            action: actions::CONTACTS_EXPORTED,
+            metadata: json!({"filter": audit.filter}),
+        },
+        send_timeout,
+        permit,
+        move |mut conn, sink| async move {
+            let done = produce(&mut conn, &job, &sink).await;
+            // Dropped here, before the audit write asks for a connection of its own.
+            drop(conn);
+            done
+        },
+    )
+}
+
+/// Where a producer writes its chunks. `send` is `false` once the client has gone or has not taken
+/// the previous chunk within the send timeout, either of which ends the stream.
+pub struct Sink {
+    tx: mpsc::Sender<Chunk>,
+    timeout: Duration,
+}
+
+impl Sink {
+    pub async fn send(&self, chunk: Chunk) -> bool {
+        send(&self.tx, chunk, self.timeout).await
+    }
+}
+
+/// What the audit row needs that the stream does not know. `metadata` is a JSON object; the stream
+/// adds `rows` and `complete` to it.
+pub struct StreamAudit {
+    pub meta: RequestMeta,
+    pub actor: Actor,
+    pub action: &'static str,
+    pub metadata: Value,
+}
+
+/// The streaming core of every CSV export: a producer task, a channel of [`CHUNKS_IN_FLIGHT`]
+/// chunks, an audit row when the stream ends however it ends, and `permit` released last.
+///
+/// `produce` owns the connection and **must drop it before it returns**: the audit write needs a
+/// connection of its own, and holding this one while asking for another is a cascade on a busy
+/// pool. It returns how many rows it sent and whether it finished.
+#[allow(clippy::too_many_arguments)]
+pub fn stream<F, Fut>(
+    pool: PgPool,
+    conn: PoolConnection<Postgres>,
+    workspace_id: Uuid,
+    audit: StreamAudit,
+    send_timeout: Duration,
+    permit: OwnedSemaphorePermit,
+    produce: F,
+) -> Body
+where
+    F: FnOnce(PoolConnection<Postgres>, Sink) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = (u64, bool)> + Send + 'static,
+{
     let (tx, mut rx) = mpsc::channel::<Chunk>(CHUNKS_IN_FLIGHT);
     tokio::spawn(async move {
-        let (rows, complete) = produce(&mut conn, &job, &tx, send_timeout).await;
-        // Before the audit write, which needs a connection of its own: holding this one while
-        // asking for another is a cascade on a busy pool, where every finishing export waits on a
-        // connection only another finishing export can free, and a completed export goes
-        // unrecorded after the acquire timeout. Nor is the audit written on `conn`: a client that
-        // left mid-result leaves rows unread on it, and the next statement would first read them.
-        drop(conn);
+        // `tx` stays a local here, so the response ends only after the audit row is written.
+        let sink = Sink {
+            tx: tx.clone(),
+            timeout: send_timeout,
+        };
+        let (rows, complete) = produce(conn, sink).await;
+        let mut metadata = audit.metadata;
+        if let Value::Object(map) = &mut metadata {
+            map.insert("rows".into(), json!(rows));
+            map.insert("complete".into(), json!(complete));
+        }
         // Recorded whichever way it ended: complete, a database error, or a client that left.
         let recorded = audit::record(
             &pool,
             &audit.meta,
             AuditEvent {
-                workspace_id: Some(job.workspace_id),
+                workspace_id: Some(workspace_id),
                 actor: audit.actor,
-                action: actions::CONTACTS_EXPORTED,
+                action: audit.action,
                 target_type: None,
                 target_id: None,
-                metadata: json!({"filter": audit.filter, "rows": rows, "complete": complete}),
+                metadata,
             },
         )
         .await;
@@ -253,8 +321,9 @@ pub fn start(
         }
         // Last, so the slot frees only once this export's connection is back in the pool and its
         // audit row is written. Explicit, because a capture an `async move` block never mentions
-        // is not moved into the task at all: the permit would then drop at the end of `start`.
+        // is not moved into the task at all: the permit would then drop at the end of `stream`.
         drop(permit);
+        drop(tx);
     });
     Body::from_stream(stream::poll_fn(move |cx| rx.poll_recv(cx)))
 }
@@ -269,12 +338,7 @@ async fn send(tx: &mpsc::Sender<Chunk>, chunk: Chunk, timeout: Duration) -> bool
 }
 
 /// Writes the CSV into `tx`; returns how many contacts were sent and whether the stream finished.
-async fn produce(
-    conn: &mut PoolConnection<Postgres>,
-    job: &Export,
-    tx: &mpsc::Sender<Chunk>,
-    send_timeout: Duration,
-) -> (u64, bool) {
+async fn produce(conn: &mut PoolConnection<Postgres>, job: &Export, sink: &Sink) -> (u64, bool) {
     let mut head = String::new();
     let mut names: Vec<String> = ["id", "email", "first_name", "last_name", "timezone"]
         .into_iter()
@@ -285,7 +349,7 @@ async fn produce(
     names.extend(["lists", "tags", "suppressed"].map(str::to_owned));
     push_row(&mut head, names.iter().map(String::as_str));
     // The header goes out on its own, before the first row is read.
-    if !send(tx, Ok(head.into_bytes()), send_timeout).await {
+    if !sink.send(Ok(head.into_bytes())).await {
         return (0, false);
     }
     let mut q = query(job.workspace_id, &job.filter, job.rules.as_ref());
@@ -299,12 +363,7 @@ async fn produce(
                 tracing::error!(error = ?e, "export query failed mid-stream");
                 // Aborts the response rather than ending it, so a truncated file is an error to
                 // the client and not a short file that looks whole.
-                send(
-                    tx,
-                    Err(std::io::Error::other("export failed")),
-                    send_timeout,
-                )
-                .await;
+                sink.send(Err(std::io::Error::other("export failed"))).await;
                 return (sent, false);
             }
         };
@@ -328,13 +387,13 @@ async fn produce(
         in_chunk += 1;
         if chunk.len() >= CHUNK_BYTES {
             let full = std::mem::take(&mut chunk).into_bytes();
-            if !send(tx, Ok(full), send_timeout).await {
+            if !sink.send(Ok(full)).await {
                 return (sent, false);
             }
             sent += std::mem::take(&mut in_chunk);
         }
     }
-    if !chunk.is_empty() && !send(tx, Ok(chunk.into_bytes()), send_timeout).await {
+    if !chunk.is_empty() && !sink.send(Ok(chunk.into_bytes())).await {
         return (sent, false);
     }
     (sent + in_chunk, true)
