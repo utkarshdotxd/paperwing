@@ -576,6 +576,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report_campaign_domains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report_campaign_recipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_campaign_report_recipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report_campaign_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/campaigns/{id}/resume": {
         parameters: {
             query?: never;
@@ -1718,6 +1782,8 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @enum {string} */
+        Bucket: "hour" | "day";
         /** @description `BulkTarget` and a list. */
         BulkList: {
             /**
@@ -1844,15 +1910,36 @@ export interface components {
         CampaignReport: {
             /** Format: int64 */
             bounced: number;
+            /** Format: double */
+            click_rate?: number | null;
+            /**
+             * Format: double
+             * @description `unique_clicks` over `unique_opens`; `None` when nobody opened.
+             */
+            click_to_open_rate?: number | null;
             /** Format: int64 */
             failed: number;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: date-time */
+            launched_at?: string | null;
             /**
              * @description Every link in every variant's frozen table, ordered by `(variant, link)`; empty before a
              *     launch.
              */
             links: components["schemas"]["LinkReport"][];
+            /**
+             * Format: double
+             * @description Fractions of `sent`, in `[0, 1]`; `None` when nothing was sent.
+             */
+            open_rate?: number | null;
             /** Format: int64 */
             sent: number;
+            /**
+             * Format: int64
+             * @description Opens, repeats included. A message that was only clicked counts one.
+             */
+            total_opens: number;
             /**
              * Format: int64
              * @description Messages with at least one click.
@@ -1870,6 +1957,8 @@ export interface components {
              * @description Contacts who unsubscribed through this campaign's message, counted once however many lists.
              */
             unsubscribed: number;
+            /** @description One row per variant that has messages, ordered by `variant`. */
+            variants: components["schemas"]["VariantReport"][];
         };
         /** @description The schedule as typed, and the instant the server resolved it to. */
         CampaignSchedule: {
@@ -1890,13 +1979,35 @@ export interface components {
          */
         CampaignState: "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled" | "failed";
         CampaignSummary: {
+            /** Format: double */
+            click_rate?: number | null;
             counts: components["schemas"]["CampaignCounts"];
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * Format: double
+             * @description Fractions of `counts.sent`; `None` when nothing was sent.
+             */
+            open_rate?: number | null;
             /** Format: date-time */
             send_at?: string | null;
             state: components["schemas"]["CampaignState"];
+            /**
+             * Format: int64
+             * @description Messages with at least one click.
+             */
+            unique_clicks: number;
+            /**
+             * Format: int64
+             * @description Messages opened at least once. Zero before a launch.
+             */
+            unique_opens: number;
+            /**
+             * Format: int64
+             * @description Contacts who unsubscribed through this campaign's messages.
+             */
+            unsubscribed: number;
             /** Format: date-time */
             updated_at: string;
         };
@@ -2186,6 +2297,21 @@ export interface components {
          */
         Doc: {
             blocks: components["schemas"]["Block"][];
+        };
+        DomainRow: {
+            /** Format: int64 */
+            bounced: number;
+            /**
+             * @description `None` for messages whose contact has since been erased. `other` is every domain past the
+             *     ten busiest (a real domain has a dot, so none is called that).
+             */
+            domain?: string | null;
+            /** Format: int64 */
+            sent: number;
+            /** Format: int64 */
+            unique_clicks: number;
+            /** Format: int64 */
+            unique_opens: number;
         };
         /** @description Whether a contact may be mailed, and if a standing block stops it, which one. */
         Eligibility: {
@@ -2803,13 +2929,35 @@ export interface components {
         };
         Page_CampaignSummary: {
             data: {
+                /** Format: double */
+                click_rate?: number | null;
                 counts: components["schemas"]["CampaignCounts"];
                 /** Format: uuid */
                 id: string;
                 name: string;
+                /**
+                 * Format: double
+                 * @description Fractions of `counts.sent`; `None` when nothing was sent.
+                 */
+                open_rate?: number | null;
                 /** Format: date-time */
                 send_at?: string | null;
                 state: components["schemas"]["CampaignState"];
+                /**
+                 * Format: int64
+                 * @description Messages with at least one click.
+                 */
+                unique_clicks: number;
+                /**
+                 * Format: int64
+                 * @description Messages opened at least once. Zero before a launch.
+                 */
+                unique_opens: number;
+                /**
+                 * Format: int64
+                 * @description Contacts who unsubscribed through this campaign's messages.
+                 */
+                unsubscribed: number;
                 /** Format: date-time */
                 updated_at: string;
             }[];
@@ -3146,6 +3294,32 @@ export interface components {
             }[];
             next_cursor?: string | null;
         };
+        Page_ReportRecipient: {
+            data: {
+                /**
+                 * Format: date-time
+                 * @description First open, first click (for a link, that link's first click), the bounce, or the
+                 *     unsubscribe.
+                 */
+                at: string;
+                /** Format: uuid */
+                contact_id: string;
+                /**
+                 * Format: int64
+                 * @description Opens or clicks; `None` for a bounce or an unsubscribe.
+                 */
+                count?: number | null;
+                /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+                detail?: string | null;
+                /** @description `None` once the contact has been erased; the message row stays. */
+                email?: string | null;
+                /** Format: uuid */
+                message_id: string;
+                /** Format: int32 */
+                variant: number;
+            }[];
+            next_cursor?: string | null;
+        };
         Page_Segment: {
             data: {
                 /** Format: date-time */
@@ -3321,6 +3495,8 @@ export interface components {
          * @enum {string}
          */
         Reason: "unsubscribed_all" | "bounced" | "complained" | "manual" | "gdpr_erasure";
+        /** @enum {string} */
+        RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed";
         /**
          * @description A relay as the API shows it. There is no password field, on purpose: `has_password` is all an
          *     operator may learn about it.
@@ -3346,6 +3522,36 @@ export interface components {
             username?: string | null;
             /** Format: uuid */
             workspace_id: string;
+        };
+        ReportDomains: {
+            domains: components["schemas"]["DomainRow"][];
+        };
+        ReportRecipient: {
+            /**
+             * Format: date-time
+             * @description First open, first click (for a link, that link's first click), the bounce, or the
+             *     unsubscribe.
+             */
+            at: string;
+            /** Format: uuid */
+            contact_id: string;
+            /**
+             * Format: int64
+             * @description Opens or clicks; `None` for a bounce or an unsubscribe.
+             */
+            count?: number | null;
+            /** @description The link's URL for a link filter; the stored relay text for a bounce. */
+            detail?: string | null;
+            /** @description `None` once the contact has been erased; the message row stays. */
+            email?: string | null;
+            /** Format: uuid */
+            message_id: string;
+            /** Format: int32 */
+            variant: number;
+        };
+        ReportTimeline: {
+            bucket: components["schemas"]["Bucket"];
+            buckets: components["schemas"]["TimelinePoint"][];
         };
         /**
          * @description A member's role, stored as lowercase text. Variants run from least to most privileged:
@@ -3646,6 +3852,23 @@ export interface components {
         TestSendResult: {
             queued: number;
         };
+        TimelinePoint: {
+            /**
+             * Format: date-time
+             * @description The start of the bucket, UTC.
+             */
+            at: string;
+            /**
+             * Format: int64
+             * @description Messages whose first click fell in the bucket.
+             */
+            clicks: number;
+            /**
+             * Format: int64
+             * @description Messages whose first open fell in the bucket. A click counts as an open.
+             */
+            opens: number;
+        };
         /** @description A key left out is left alone; `null` clears a nullable one. */
         UpdateCampaign: {
             /** Format: int64 */
@@ -3826,6 +4049,25 @@ export interface components {
             proposed: components["schemas"]["ColumnTarget"];
             /** @description Up to five non-blank values from the first 100 rows, as a spreadsheet shows them. */
             samples: string[];
+        };
+        VariantReport: {
+            /** Format: double */
+            click_rate?: number | null;
+            /** Format: double */
+            open_rate?: number | null;
+            /** Format: int64 */
+            sent: number;
+            /** Format: int64 */
+            total_opens: number;
+            /** Format: int64 */
+            unique_clicks: number;
+            /** Format: int64 */
+            unique_opens: number;
+            /**
+             * Format: int32
+             * @description 0-based.
+             */
+            variant: number;
         };
         /**
          * @description Stored as text under a `check` constraint, not a Postgres enum.
@@ -5680,6 +5922,228 @@ export interface operations {
             };
             /** @description not a member, or no such campaign in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_campaign_domains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDomains"];
+                };
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description report-too-slow: the read passed its ten second limit */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_campaign_recipients: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["RecipientKind"];
+                /** @description 0-based. Required with `link`; otherwise narrows to one variant. */
+                variant?: number;
+                /** @description 0-based position in the variant's link table; only with `kind=clicked`. */
+                link?: number;
+                /** @description Narrow the event time (`at`), inclusive. */
+                from?: string;
+                to?: string;
+                /** @description Page size, 1 to 200 (default 50). */
+                limit?: number;
+                /** @description Opaque cursor from the previous page's `next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest event first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReportRecipient"];
+                };
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown-link, to-before-from, a bad kind or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description report-too-slow: the read passed its ten second limit */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_campaign_report_recipients: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["RecipientKind"];
+                /** @description 0-based. Required with `link`; otherwise narrows to one variant. */
+                variant?: number;
+                /** @description 0-based position in the variant's link table; only with `kind=clicked`. */
+                link?: number;
+                /** @description Narrow the event time (`at`), inclusive. */
+                from?: string;
+                to?: string;
+                /** @description Page size, 1 to 200 (default 50). */
+                limit?: number;
+                /** @description Opaque cursor from the previous page's `next_cursor`. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list as CSV, streamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description insufficient-role: export takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown-link, to-before-from, a bad kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate-limited: the workspace's exports for this minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description export-capacity: the instance is streaming as many exports as it may */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_campaign_timeline: {
+        parameters: {
+            query?: {
+                /** @description Start of the range; defaults to the campaign's launch. */
+                from?: string;
+                /** @description End of the range; defaults to now, or the campaign's finish if that is later. */
+                to?: string;
+                /** @description `hour` for a range of seven days or less, otherwise `day`. */
+                bucket?: components["schemas"]["Bucket"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportTimeline"];
+                };
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description range-too-wide or to-before-from */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description report-too-slow: the read passed its ten second limit */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

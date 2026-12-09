@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { type Report, percent } from "../../routes/campaign-model";
+import { showInstant } from "../../routes/campaigns";
+import { TableScroller } from "../table-scroller";
+
+/** The totals, all time: the date range below never changes them. */
+export function Overview({ report: r }: { report: Report }) {
+  const rows: [string, string | number][] = [
+    ["Sent", r.sent],
+    ["Failed", r.failed],
+    ["Bounced", r.bounced],
+    ["Opened (approximate)", r.unique_opens],
+    ["Total opens", r.total_opens],
+    ["Open rate", percent(r.open_rate)],
+    ["Clicked", r.unique_clicks],
+    ["Click rate", percent(r.click_rate)],
+    ["Click-to-open rate", percent(r.click_to_open_rate)],
+    ["Unsubscribed", r.unsubscribed],
+    ["Started sending", showInstant(r.launched_at)],
+    ["Finished sending", showInstant(r.finished_at)],
+  ];
+  return (
+    <>
+      <p className="mt-4 text-fg-muted">All time, for the whole campaign.</p>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+        {rows.map(([label, v]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="m-0 tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-fg-muted">
+        Opens are approximate: some mail apps load every image, others load none. Rates are of the emails sent.
+      </p>
+      {r.variants.length > 1 ? (
+        <div className="mt-4">
+          <TableScroller label="Variants table">
+            <table className="w-full text-left">
+              <caption className="pb-2 text-left font-medium">By variant</caption>
+              <thead>
+                <tr>
+                  {["Variant", "Sent", "Opened", "Clicked", "Open rate", "Click rate"].map((h, i) => (
+                    <th key={h} scope="col" className={`pe-4 font-medium${i > 0 ? " text-right" : ""}`}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {r.variants.map((v) => (
+                  <tr key={v.variant} className="border-t border-border">
+                    <th scope="row" className="py-1 pe-4 font-normal tabular-nums">
+                      {v.variant + 1}
+                    </th>
+                    {[v.sent, v.unique_opens, v.unique_clicks, percent(v.open_rate), percent(v.click_rate)].map((x, i) => (
+                      <td key={i} className="py-1 pe-4 text-right tabular-nums">
+                        {x}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroller>
+        </div>
+      ) : null}
+    </>
+  );
+}
