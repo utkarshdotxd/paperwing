@@ -590,6 +590,7 @@ pub async fn update_feedback_source(
     .await?;
     let (config, old_name) = current.ok_or(ApiError::NotFound)?;
     let mut cfg: OciConfig = serde_json::from_value(config).map_err(|_| ApiError::NotFound)?;
+    let before = cfg.clone();
 
     let mut errors = Vec::new();
     let new_name =
@@ -629,14 +630,17 @@ pub async fn update_feedback_source(
     if !errors.is_empty() {
         return Err(ApiError::Validation(errors));
     }
-    // A changed credential restarts the reading: the old failure is not the new key's.
+    // What was read belongs to the old target: a different region, tenancy, compartment or
+    // endpoint starts reading again from the beginning. A changed credential restarts the
+    // failure count: the old failure is not the new key's. Values are compared, not field names.
+    let target_changed = before.region != cfg.region
+        || before.tenancy_ocid != cfg.tenancy_ocid
+        || before.compartment_ocid != cfg.compartment_ocid
+        || before.endpoint != cfg.endpoint;
     let credentials_changed = key.is_some()
-        || fields.iter().any(|f| {
-            matches!(
-                *f,
-                "tenancy_ocid" | "user_ocid" | "fingerprint" | "region" | "endpoint"
-            )
-        });
+        || target_changed
+        || before.user_ocid != cfg.user_ocid
+        || before.fingerprint != cfg.fingerprint;
     sqlx::query(
         "update feedback_sources set name = coalesce($3, name), config = $4, \
          enabled = coalesce($5, enabled), \
@@ -646,6 +650,8 @@ pub async fn update_feedback_source(
          consecutive_failures = case when $9 then 0 else consecutive_failures end, \
          logs_due_at = case when $9 then now() else logs_due_at end, \
          list_due_at = case when $9 then now() else list_due_at end, \
+         logs_cursor = case when $10 then null else logs_cursor end, \
+         list_cursor = case when $10 then null else list_cursor end, \
          updated_at = now() where workspace_id = $1 and id = $2",
     )
     .bind(workspace_id)
@@ -657,6 +663,7 @@ pub async fn update_feedback_source(
     .bind(relay_id.flatten())
     .bind(key.as_deref().map(|k| state.secrets.encrypt(k.as_bytes())))
     .bind(credentials_changed)
+    .bind(target_changed)
     .execute(&mut *tx)
     .await
     .map_err(write_error)?;

@@ -486,3 +486,50 @@ async fn deleting_a_source_leaves_what_it_applied(pool: PgPool) {
     assert_eq!(n, 0);
     t.admin.get(&sources(t.id)).await.assert_status_ok();
 }
+
+#[sqlx::test]
+async fn a_new_target_is_read_from_the_beginning_and_a_rename_is_not_a_new_credential(
+    pool: PgPool,
+) {
+    let t = tenant(&pool, "a").await;
+    let id = add(&t, "oci", None).await;
+    let set = |pool: PgPool| async move {
+        sqlx::query(
+            "update feedback_sources set logs_cursor = now(), list_cursor = now(), \
+             last_error = 'boom', consecutive_failures = 3",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let state = |pool: PgPool| async move {
+        sqlx::query_as::<_, (bool, bool, Option<String>)>(
+            "select logs_cursor is null, list_cursor is null, last_error from feedback_sources",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let current = t.admin.get(&source(t.id, id)).await.json::<Value>();
+
+    // The UI sends every field. Sending the same values changes nothing.
+    set(pool.clone()).await;
+    t.admin
+        .patch(&source(t.id, id))
+        .json(&json!({"name": "renamed", "region": current["region"], "tenancy_ocid": current["tenancy_ocid"],
+                      "compartment_ocid": current["compartment_ocid"], "fingerprint": current["fingerprint"]}))
+        .await
+        .assert_status_ok();
+    assert_eq!(
+        state(pool.clone()).await,
+        (false, false, Some("boom".to_owned()))
+    );
+
+    // A different region is a different relay to read: start over.
+    t.admin
+        .patch(&source(t.id, id))
+        .json(&json!({"region": "eu-frankfurt-1"}))
+        .await
+        .assert_status_ok();
+    assert_eq!(state(pool.clone()).await, (true, true, None));
+}

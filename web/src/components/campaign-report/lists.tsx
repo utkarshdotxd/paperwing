@@ -18,6 +18,7 @@ export function KindTab({
   range,
   source,
   canExport,
+  collected = true,
 }: {
   ws: string;
   id: string;
@@ -25,7 +26,17 @@ export function KindTab({
   range: Range;
   source: CampaignSource;
   canExport: boolean;
+  /** Whether anything reads the relay's feedback for this campaign; only spam complaints need it. */
+  collected?: boolean;
 }) {
+  if (kind === "complained" && !collected) {
+    return (
+      <p className="mt-4">
+        Spam complaints are not collected for this campaign: no feedback source is reading your relay, so an empty list would prove
+        nothing.
+      </p>
+    );
+  }
   return (
     <>
       <p className="mt-4 text-fg-muted">{TEXT[kind]}</p>

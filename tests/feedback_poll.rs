@@ -382,7 +382,8 @@ async fn a_poll_stops_at_twenty_pages_and_resumes_from_what_it_committed(pool: P
     assert_eq!(out.pages, poll::PAGES_PER_TICK);
     assert!(out.error.is_none());
     let s = state(&pool, f.id).await;
-    let last = base + Dur::minutes(poll::PAGES_PER_TICK as i64 - 1);
+    // Past what was committed by the overlap, so the next read starts exactly there.
+    let last = base + Dur::minutes(poll::PAGES_PER_TICK as i64 - 1) + Dur::minutes(10);
     assert!(
         near(s.logs_cursor.unwrap(), last),
         "{:?} vs {last}",
@@ -477,4 +478,39 @@ fn due(f: &Fixture, logs_only: bool) -> Due {
         list_due: !logs_only,
         consecutive_failures: 0,
     }
+}
+
+#[sqlx::test]
+async fn the_list_resumes_from_its_cursor_however_old_and_only_the_logs_have_a_fortnight_floor(
+    pool: PgPool,
+) {
+    let fake = FakeOci::start().await;
+    let f = fixture(&pool, &fake, KEY_PEM).await;
+    let old = Utc::now() - Dur::days(30);
+    sqlx::query("update feedback_sources set list_cursor = $2, logs_cursor = $2 where id = $1")
+        .bind(f.id)
+        .bind(old)
+        .execute(&pool)
+        .await
+        .unwrap();
+    poll::poll_once(&pool, &secrets(), f.id).await.unwrap();
+    let seen = fake.seen();
+    let list = seen
+        .iter()
+        .find(|s| s.method == "GET")
+        .expect("the list was read");
+    let from = list
+        .path_and_query
+        .split('&')
+        .find_map(|p| p.strip_prefix("timeCreatedGreaterThanOrEqualTo="))
+        .expect("a lower bound");
+    let from = from.replace("%3A", ":").parse::<DateTime<Utc>>().unwrap();
+    assert!(near(from, old - Dur::minutes(10)), "{from}");
+    let logs = seen.iter().find(|s| s.method == "POST").unwrap();
+    let start: DateTime<Utc> = logs.body.clone().unwrap()["timeStart"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(near(start, Utc::now() - Dur::days(14)), "{start}");
 }

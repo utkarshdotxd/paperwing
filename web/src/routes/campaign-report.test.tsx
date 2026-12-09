@@ -154,8 +154,15 @@ test("late_bounces_and_complaints_say_not_collected_until_a_source_reads", async
 test("the_complaints_tab_lists_who_reported_spam", async ({ page, app }) => {
   const c = launched();
   const recipients = { [c.id]: { complained: [{ message_id: "m1", contact_id: "c1", variant: 0, email: "angry@example.test", at: "2027-03-02T10:00:00Z", count: null, detail: "abuse report" }] } };
-  await openReport(page, app, { reports: { [c.id]: REPORT }, recipients }, c, "complaints");
+  await openReport(page, app, { reports: { [c.id]: { ...REPORT, feedback_collected: true } }, recipients }, c, "complaints");
   const t = page.getByRole("table", { name: "Reported as spam" });
   await expect(t).toContainText("angry@example.test");
   await expect(t).toContainText("abuse report");
+});
+
+test("the_complaints_tab_says_not_collected_and_not_nobody_when_no_source_reads", async ({ page, app }) => {
+  const c = launched();
+  await openReport(page, app, { reports: { [c.id]: REPORT } }, c, "complaints");
+  await expect(page.getByText("Spam complaints are not collected for this campaign")).toBeVisible();
+  await expect(page.getByText("Nobody has reported this campaign as spam.")).toHaveCount(0);
 });

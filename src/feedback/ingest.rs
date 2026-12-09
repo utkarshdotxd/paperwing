@@ -233,6 +233,7 @@ async fn apply(
             &k.hmac,
             reason,
             &note,
+            e.occurred_at,
         )
         .await?
         {

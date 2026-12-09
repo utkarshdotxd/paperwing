@@ -318,7 +318,8 @@ pub async fn record_bounces(
 /// Suppresses one address because the relay's feedback justified it (M3a): a workspace `address`
 /// row, `source = 'feedback'`. **The caller holds [`lock_address`] for this address already**, in
 /// the sorted order a multi-address writer must use. `email` is normalised. `true` if a row was
-/// written; an address already blocked keeps the row it has (`suppressions_live`).
+/// written; an address already blocked keeps the row it has (`suppressions_live`). An address an
+/// operator lifted at or after `occurred_at` is not blocked again by the same old news.
 pub(crate) async fn record_feedback(
     db: &mut PgConnection,
     workspace_id: Uuid,
@@ -326,9 +327,10 @@ pub(crate) async fn record_feedback(
     hmac: &[u8; 32],
     reason: Reason,
     note: &str,
+    occurred_at: DateTime<Utc>,
 ) -> sqlx::Result<bool> {
     let written = sqlx::query(
-        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          values ($1, $2, 'address', $3, $4, $5, 'feedback', $6)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list' do nothing",
+        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          select $1, $2, 'address', $3, $4, $5, 'feedback', $6          where not exists (select 1 from suppressions where workspace_id = $2 and scope = 'address'          and email_hmac = $4 and lifted_at is not null and lifted_at >= $7)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list' do nothing",
     )
     .bind(Uuid::now_v7())
     .bind(workspace_id)
@@ -336,6 +338,7 @@ pub(crate) async fn record_feedback(
     .bind(hmac.as_slice())
     .bind(reason)
     .bind(note)
+    .bind(occurred_at)
     .execute(db)
     .await?
     .rows_affected();

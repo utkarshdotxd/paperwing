@@ -220,7 +220,7 @@ async fn run(pool: &PgPool, secrets: &Secrets, due: &Due) -> sqlx::Result<PollOu
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
     Logs,
     List,
@@ -252,7 +252,17 @@ pub async fn poll_source<S: FeedbackSource>(
         if !wanted {
             continue;
         }
-        let result = read_side(pool, secrets, due, src, side, started, &mut out).await?;
+        let result = match read_side(pool, secrets, due, src, side, started, &mut out).await {
+            Ok(r) => r,
+            Err(db) => {
+                // Our own database failed mid-read. Say so on the screen and back off, or the source
+                // would read "normally" and be retried the moment its lease ran out.
+                let msg = format!("The database failed while reading: {db}");
+                let _ = back_off(pool, due, side, backoff(due.consecutive_failures + 1)).await;
+                let _ = record_status(pool, due, Some(&msg)).await;
+                return Err(db);
+            }
+        };
         let cursor = match result {
             Ok(Read { cursor }) => cursor,
             Err(e) => {
@@ -294,10 +304,12 @@ async fn read_side<S: FeedbackSource>(
         Side::Logs => due.logs_cursor,
         _ => due.list_cursor,
     };
+    let overlap = chrono::Duration::from_std(OVERLAP).expect("ten minutes fit");
     let floor = started - chrono::Duration::from_std(MAX_WINDOW).expect("a fortnight fits");
-    let since = cursor
-        .map(|c| c - chrono::Duration::from_std(OVERLAP).expect("ten minutes fit"))
-        .map_or(floor, |s| s.max(floor));
+    // The 14-day floor is the logs' limit. The list has none: its entries are read oldest first, so a
+    // first read stopped at the cap must resume where it stopped, however old that is.
+    let resume = cursor.map(|c| c - overlap);
+    let since = resume.map_or(floor, |s| s.max(floor));
     let mut token: Option<String> = None;
     let mut reached = cursor;
     for page_no in 0..PAGES_PER_TICK {
@@ -308,7 +320,7 @@ async fn read_side<S: FeedbackSource>(
             }
             _ => {
                 // The list has no 14-day limit; its first read is everything.
-                let from = cursor.map(|_| since);
+                let from = resume;
                 src.list_suppressions(from, token.as_deref(), PAGE_SIZE)
                     .await
             }
@@ -331,8 +343,13 @@ async fn read_side<S: FeedbackSource>(
                 token = Some(next);
             }
             Some(_) => {
-                // The cap. Resume next tick from what was committed.
-                return Ok(Ok(Read { cursor: reached }));
+                // The cap. Resume next tick from what was committed. The next read starts
+                // `OVERLAP` before the cursor, so the cursor is put that far on: otherwise a burst of
+                // more than a read's worth inside one overlap would be read again for ever. Still
+                // short of `started`, so the side is known to be unfinished.
+                let past =
+                    reached.map(|r| (r + overlap).min(started - chrono::Duration::milliseconds(1)));
+                return Ok(Ok(Read { cursor: past }));
             }
             None => {
                 // The end of the results: everything up to `started` was read.

@@ -35,7 +35,8 @@ pub struct CampaignReport {
     pub soft_bounces: i64,
     /// Messages the recipient reported as spam.
     pub complaints: i64,
-    /// `bounced` over `sent`; `None` when nothing was sent.
+    /// `bounced` over `sent` plus the messages that bounced at send time (those are not in `sent`);
+    /// `None` when nothing was attempted.
     pub bounce_rate: Option<f64>,
     /// `complaints` over `sent`. `None` when nothing was sent **or when no feedback is collected**:
     /// no data is not a clean record.
@@ -150,11 +151,22 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
             click_rate: rate(r.unique_clicks, r.sent),
         })
         .collect();
+    // "Collected" is for THIS campaign: a source that reads one of the relays it went through, that
+    // began early enough to reach back to its launch, or one that has already reported on it. Any
+    // other enabled source says nothing about it, and nothing is not a clean record.
     let feedback_collected: bool = sqlx::query_scalar(
-        "select exists (select 1 from feedback_sources
-                        where workspace_id = $1 and enabled and last_ok_at is not null)",
+        "select exists (select 1 from feedback_events where workspace_id = $1 and campaign_id = $2)
+             or exists (select 1 from feedback_sources s
+                        where s.workspace_id = $1 and s.enabled and s.last_ok_at is not null
+                          and s.created_at - interval '14 days' <= coalesce($3, now())
+                          and (s.relay_id is null or exists (
+                                select 1 from messages m
+                                where m.workspace_id = $1 and m.campaign_id = $2
+                                  and m.relay_id = s.relay_id)))",
     )
     .bind(c.workspace_id)
+    .bind(c.id)
+    .bind(c.launched_at)
     .fetch_one(db)
     .await?;
     let bounced = c.bounced + late_hard_bounces;
@@ -218,7 +230,7 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
         late_hard_bounces,
         soft_bounces,
         complaints,
-        bounce_rate: rate(bounced, c.sent),
+        bounce_rate: rate(bounced, c.sent + c.bounced),
         complaint_rate: if feedback_collected {
             rate(complaints, c.sent)
         } else {

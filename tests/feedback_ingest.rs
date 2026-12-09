@@ -443,7 +443,7 @@ async fn an_event_touches_only_its_own_workspace(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_lifted_suppression_is_not_recreated_by_a_replay_but_is_by_a_new_event(pool: PgPool) {
+async fn a_lifted_suppression_is_recreated_only_by_news_from_after_the_lift(pool: PgPool) {
     let w = ws(&pool, "a").await;
     let events = [event("e1", EventKind::Complaint, None, "back@x.test")];
     run(&pool, &w, &events).await;
@@ -454,12 +454,16 @@ async fn a_lifted_suppression_is_not_recreated_by_a_replay_but_is_by_a_new_event
         .unwrap();
     run(&pool, &w, &events).await;
     assert!(blocks(&pool, w.ws, "back@x.test").await.is_empty());
-    run(
-        &pool,
-        &w,
-        &[event("e2", EventKind::Complaint, None, "back@x.test")],
-    )
-    .await;
+    // Old news under a new id (the relay's list entry, or a source deleted and added again): the
+    // operator's lift stands.
+    let mut old = event("e-old", EventKind::Complaint, None, "back@x.test");
+    old.occurred_at = Utc::now() - Duration::hours(1);
+    run(&pool, &w, &[old]).await;
+    assert!(blocks(&pool, w.ws, "back@x.test").await.is_empty());
+    // A complaint from after the lift is a new fact.
+    let mut fresh = event("e2", EventKind::Complaint, None, "back@x.test");
+    fresh.occurred_at = Utc::now() + Duration::seconds(5);
+    run(&pool, &w, &[fresh]).await;
     assert_eq!(blocks(&pool, w.ws, "back@x.test").await.len(), 1);
 }
 

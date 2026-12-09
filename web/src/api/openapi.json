@@ -7748,7 +7748,7 @@
               "null"
             ],
             "format": "double",
-            "description": "`bounced` over `sent`; `None` when nothing was sent."
+            "description": "`bounced` over `sent` plus the messages that bounced at send time (those are not in `sent`);\n`None` when nothing was attempted."
           },
           "bounced": {
             "type": "integer",
