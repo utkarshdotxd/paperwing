@@ -35,7 +35,10 @@ use super::{
     Campaign, CampaignCounts, CampaignEstimate, CampaignPreview, CampaignSummary, CampaignView,
     Frozen, LOCAL_FORMAT, MAX_VARIANTS, Mode, Refusal, State as CampaignState, Variant,
     frozen_usable, load, load_frozen, prepare,
-    report::{CampaignReport, report},
+    report::{
+        CampaignReport, report,
+        timeline::{ReportTimeline, TimelineParams, timeline},
+    },
     schedule,
 };
 use crate::{
@@ -76,6 +79,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report",
             get(report_campaign),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline",
+            get(report_campaign_timeline),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -626,6 +633,33 @@ pub async fn report_campaign(
     authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
     let c = load(&state.pool, workspace_id, id).await?;
     Ok(Json(report(&state.pool, &c).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline",
+    operation_id = "report_campaign_timeline",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        TimelineParams,
+    ),
+    responses(
+        (status = 200, body = ReportTimeline),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "range-too-wide or to-before-from"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_timeline(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<TimelineParams>,
+) -> ApiResult<Json<ReportTimeline>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(timeline(&state.pool, &c, params).await?))
 }
 
 // ---------------------------------------------------------------------------------------------

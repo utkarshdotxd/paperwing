@@ -138,6 +138,11 @@ impl IntoResponse for ApiError {
                 "expected a JSON request body".to_owned(),
             ),
             ApiError::ServiceUnavailable(code) => {
+                // The export handler sets its own header; a report read that timed out is retried
+                // after the read that cancelled it has long gone.
+                if *code == "report-too-slow" {
+                    retry_after = Some(10);
+                }
                 (StatusCode::SERVICE_UNAVAILABLE, *code, humanise(code))
             }
             ApiError::Internal(cause) => {
