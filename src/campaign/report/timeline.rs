@@ -64,6 +64,12 @@ pub struct TimelinePoint {
 
 pub async fn timeline(pool: &PgPool, c: &Campaign, p: TimelineParams) -> ApiResult<ReportTimeline> {
     let now = Utc::now();
+    // A request that contradicts itself is refused whether or not anything has been sent.
+    if let (Some(from), Some(to)) = (p.from, p.to)
+        && to < from
+    {
+        return Err(ApiError::Unprocessable("to-before-from"));
+    }
     let Some(launched) = c.launched_at else {
         return Ok(ReportTimeline {
             bucket: p.bucket.unwrap_or(Bucket::Hour),

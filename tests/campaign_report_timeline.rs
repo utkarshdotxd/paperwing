@@ -216,6 +216,9 @@ async fn an_unlaunched_campaign_has_no_buckets(pool: PgPool) {
     let t = tenant(&pool, "a").await;
     let c = campaign(&pool, t.ws, None).await;
     assert_eq!(ok(&t, c, "").await["buckets"].as_array().unwrap().len(), 0);
+    // A request that contradicts itself is still refused.
+    let r = get(&t, c, "?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z").await;
+    r.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test]
