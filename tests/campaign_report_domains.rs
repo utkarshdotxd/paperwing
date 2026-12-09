@@ -39,6 +39,7 @@ async fn campaign(pool: &PgPool, ws: Uuid) -> Uuid {
 }
 
 /// A contact at `domain` and a message to it: sent, `opened`, `clicked`, or bounced.
+#[allow(clippy::too_many_arguments)]
 async fn send(
     pool: &PgPool,
     ws: Uuid,
