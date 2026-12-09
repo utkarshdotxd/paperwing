@@ -117,6 +117,26 @@ pub fn key_from_der(der: &[u8]) -> Result<SigningKey, DkimError> {
         .map(SigningKey)
 }
 
+/// RSA-PKCS#1-SHA256 over `message`, for callers that sign something other than a mail: OCI's
+/// request signing asks the same key for the same algorithm.
+pub fn sign_sha256(key: &SigningKey, message: &[u8]) -> Result<Vec<u8>, DkimError> {
+    let mut sig = vec![0u8; key.0.public().modulus_len()];
+    key.0
+        .sign(
+            &signature::RSA_PKCS1_SHA256,
+            &SystemRandom::new(),
+            message,
+            &mut sig,
+        )
+        .map_err(|_| DkimError::Sign)?;
+    Ok(sig)
+}
+
+/// The public half as a PKCS#1 `RSAPublicKey`, the form `ring` verifies against.
+pub fn public_pkcs1(key: &SigningKey) -> Vec<u8> {
+    key.0.public().as_ref().to_vec()
+}
+
 /// The base64 `p=` value for the published record, and what
 /// [`dns::check`](crate::sending_domains::dns::check) compares a published record against. The
 /// bare value: `expected_p` is not the whole record, and handing it one fails every comparison.
