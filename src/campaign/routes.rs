@@ -15,7 +15,10 @@
 //! writes `workspace_id`, so none takes anything on `workspaces` except `create_campaign`'s insert.
 //! `prepare` and every `mrml` run happen before the transaction opens.
 
-use std::{collections::HashSet, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 
 use axum::{
     Json, Router,
@@ -591,15 +594,52 @@ pub async fn list_campaigns(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
+    // Two grouped reads for the whole page, not two per row. A campaign with no messages is absent
+    // from both and reads as zeros.
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let engaged: HashMap<Uuid, (i64, i64)> = sqlx::query_as::<_, (Uuid, i64, i64)>(
+        "select campaign_id,
+                count(*) filter (where opened_at is not null),
+                count(*) filter (where clicked_at is not null)
+         from messages where workspace_id = $1 and campaign_id = any($2) group by campaign_id",
+    )
+    .bind(workspace_id)
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|(id, opens, clicks)| (id, (opens, clicks)))
+    .collect();
+    let unsubscribed: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
+        "select source_ref, count(distinct contact_id) from consent_log
+         where workspace_id = $1 and action = 'unsubscribed' and source_ref = any($2)
+         group by source_ref",
+    )
+    .bind(workspace_id)
+    .bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>())
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .collect();
     let rows = rows
         .into_iter()
-        .map(|r| CampaignSummary {
-            id: r.id,
-            name: r.name,
-            state: r.state,
-            send_at: r.send_at,
-            counts: CampaignCounts::new(r.total, r.sent, r.failed, r.bounced, r.unknown, r.skipped),
-            updated_at: r.updated_at,
+        .map(|r| {
+            let (unique_opens, unique_clicks) = engaged.get(&r.id).copied().unwrap_or((0, 0));
+            CampaignSummary {
+                id: r.id,
+                name: r.name,
+                state: r.state,
+                send_at: r.send_at,
+                counts: CampaignCounts::new(
+                    r.total, r.sent, r.failed, r.bounced, r.unknown, r.skipped,
+                ),
+                unique_opens,
+                unique_clicks,
+                unsubscribed: unsubscribed.get(&r.id.to_string()).copied().unwrap_or(0),
+                open_rate: super::report::rate(unique_opens, r.sent),
+                click_rate: super::report::rate(unique_clicks, r.sent),
+                updated_at: r.updated_at,
+            }
         })
         .collect();
     Ok(Json(Page::from_rows(rows, limit, |c| c.id)))
