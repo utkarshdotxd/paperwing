@@ -14,6 +14,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
+pub mod csv;
 pub mod guard;
 pub mod recipients;
 pub mod timeline;

@@ -125,6 +125,7 @@ const DOCS_PATH: &str = "/api/v1/docs";
         crate::campaign::routes::report_campaign,
         crate::campaign::routes::report_campaign_timeline,
         crate::campaign::routes::report_campaign_recipients,
+        crate::campaign::routes::export_campaign_report_recipients,
         crate::campaign::routes::create_campaign,
         crate::campaign::routes::update_campaign,
         crate::campaign::routes::delete_campaign,

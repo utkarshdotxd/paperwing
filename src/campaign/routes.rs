@@ -36,8 +36,8 @@ use super::{
     Frozen, LOCAL_FORMAT, MAX_VARIANTS, Mode, Refusal, State as CampaignState, Variant,
     frozen_usable, load, load_frozen, prepare,
     report::{
-        CampaignReport,
-        recipients::{RecipientsParams, ReportRecipient, recipients},
+        CampaignReport, csv,
+        recipients::{RecipientsParams, ReportRecipient, recipients, validate},
         report,
         timeline::{ReportTimeline, TimelineParams, timeline},
     },
@@ -89,6 +89,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients",
             get(report_campaign_recipients),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv",
+            get(export_campaign_report_recipients),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -693,6 +697,86 @@ pub async fn report_campaign_recipients(
     authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
     let c = load(&state.pool, workspace_id, id).await?;
     Ok(Json(recipients(&state.pool, &c, params).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv",
+    operation_id = "export_campaign_report_recipients",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        RecipientsParams,
+    ),
+    responses(
+        (status = 200, description = "The list as CSV, streamed", content_type = "text/csv", body = String),
+        (status = 403, description = "insufficient-role: export takes admin"),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "unknown-link, to-before-from, a bad kind"),
+        (status = 429, description = "rate-limited: the workspace's exports for this minute"),
+        (status = 503, description = "export-capacity: the instance is streaming as many exports as it may"),
+    ),
+)]
+pub async fn export_campaign_report_recipients(
+    State(state): State<AppState>,
+    meta: RequestMeta,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<RecipientsParams>,
+) -> ApiResult<Response> {
+    // As `export_contacts`: authorise on a connection given straight back, then the workspace's
+    // quota, then one of the instance's few export slots, and only then the streaming connection.
+    authorize(&state.pool, &principal, workspace_id, Role::Admin).await?;
+    let quota = state.export_limit.check(workspace_id);
+    if let Some(retry_after_secs) = quota.over {
+        return Ok((
+            quota.headers,
+            ApiError::TooManyRequests { retry_after_secs },
+        )
+            .into_response());
+    }
+    let Ok(permit) = state.export_slots.clone().try_acquire_owned() else {
+        return Ok((
+            quota.headers,
+            [("retry-after", "5")],
+            ApiError::ServiceUnavailable("export-capacity"),
+        )
+            .into_response());
+    };
+    let filename = format!("campaign-{id}-{}.csv", params.kind.as_str());
+    let prepared = async {
+        let c = load(&state.pool, workspace_id, id).await?;
+        let url = validate(&state.pool, &c, &params).await?;
+        let conn = state.pool.acquire().await?;
+        Ok::<_, ApiError>(csv::start(
+            state.pool.clone(),
+            conn,
+            c,
+            params,
+            url,
+            meta,
+            principal.actor(),
+            crate::contacts::export::SEND_TIMEOUT,
+            permit,
+        ))
+    }
+    .await;
+    Ok(match prepared {
+        Ok(body) => (
+            quota.headers,
+            [
+                ("content-type", "text/csv; charset=utf-8".to_owned()),
+                (
+                    "content-disposition",
+                    format!("attachment; filename=\"{filename}\""),
+                ),
+                ("cache-control", "no-store".to_owned()),
+            ],
+            body,
+        )
+            .into_response(),
+        Err(e) => (quota.headers, e).into_response(),
+    })
 }
 
 // ---------------------------------------------------------------------------------------------

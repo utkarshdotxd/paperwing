@@ -72,7 +72,7 @@ pub struct ReportRecipient {
 }
 
 /// Checks the filters that need the campaign, and returns the filtered link's URL.
-pub async fn prepare(
+pub async fn validate(
     pool: &PgPool,
     c: &Campaign,
     p: &RecipientsParams,
@@ -103,7 +103,7 @@ pub async fn prepare(
 }
 
 /// The list, in `(at desc, message_id desc)` order, after `after` if given, at most `limit` rows
-/// (all of them when `None`). `link_url` is [`prepare`]'s answer.
+/// (all of them when `None`). `link_url` is [`validate`]'s answer.
 pub fn rows_query(
     c: &Campaign,
     p: &RecipientsParams,
@@ -219,7 +219,7 @@ pub async fn recipients(
     };
     let limit = page.limit();
     let after = p.cursor.as_deref().map(decode_pair_cursor).transpose()?;
-    let url = prepare(pool, c, &p).await?;
+    let url = validate(pool, c, &p).await?;
     let mut tx = guard::begin(pool).await?;
     let mut rows: Vec<ReportRecipient> = rows_query(c, &p, url, after, Some(limit + 1))
         .build_query_as()
