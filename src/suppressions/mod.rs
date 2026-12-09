@@ -250,7 +250,7 @@ async fn blocking(
 /// writers taking them in different orders would deadlock. Such a path must batch into short
 /// sub-transactions and acquire the locks in sorted key order. [`record_bounces`] is one: it sorts,
 /// and the outcome flush it runs in bounds how many it takes.
-async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()> {
+pub(crate) async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()> {
     sqlx::query!("select pg_advisory_xact_lock($1)", lock_key(hmac))
         .execute(db)
         .await?;
@@ -258,7 +258,7 @@ async fn lock_address(db: &mut PgConnection, hmac: &[u8; 32]) -> sqlx::Result<()
 }
 
 /// The advisory lock key [`lock_address`] takes for an address's HMAC.
-fn lock_key(hmac: &[u8; 32]) -> i64 {
+pub(crate) fn lock_key(hmac: &[u8; 32]) -> i64 {
     i64::from_be_bytes(hmac[..8].try_into().expect("32 bytes"))
 }
 
@@ -311,6 +311,33 @@ pub async fn record_bounces(
         .rows_affected();
     }
     Ok(written)
+}
+
+/// Suppresses one address because the relay's feedback justified it (M3a): a workspace `address`
+/// row, `source = 'feedback'`. **The caller holds [`lock_address`] for this address already**, in
+/// the sorted order a multi-address writer must use. `email` is normalised. `true` if a row was
+/// written; an address already blocked keeps the row it has (`suppressions_live`).
+pub(crate) async fn record_feedback(
+    db: &mut PgConnection,
+    workspace_id: Uuid,
+    email: &str,
+    hmac: &[u8; 32],
+    reason: Reason,
+    note: &str,
+) -> sqlx::Result<bool> {
+    let written = sqlx::query(
+        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          values ($1, $2, 'address', $3, $4, $5, 'feedback', $6)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list' do nothing",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(email)
+    .bind(hmac.as_slice())
+    .bind(reason)
+    .bind(note)
+    .execute(db)
+    .await?
+    .rows_affected();
+    Ok(written > 0)
 }
 
 /// Takes [`lock_address`] for a caller that is about to branch on what it finds about an address
