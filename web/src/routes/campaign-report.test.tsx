@@ -128,3 +128,34 @@ test("another_workspaces_campaign_has_no_report_to_read", async ({ page, app }) 
   await expect(page.getByText("Beta secret")).toHaveCount(0);
   await expect(page.locator("dt")).toHaveCount(0);
 });
+
+test("late_bounces_and_complaints_say_not_collected_until_a_source_reads", async ({ page, app }) => {
+  const c = launched();
+  await openReport(page, app, { reports: { [c.id]: REPORT } }, c);
+  for (const l of ["Bounced after sending", "Soft bounces (temporary)", "Reported as spam", "Spam complaint rate"]) {
+    await expect(dd(page, l)).toHaveText("Not collected");
+  }
+  await expect(dd(page, "Bounce rate")).toHaveText("6.7%");
+
+  const live = { ...REPORT, feedback_collected: true, late_hard_bounces: 2, soft_bounces: 5, complaints: 1, complaint_rate: 1 / 90 };
+  await page.unrouteAll();
+  await openReport(page, app, { reports: { [c.id]: live } }, c);
+  await expect(dd(page, "Bounced after sending")).toHaveText("2");
+  await expect(dd(page, "Soft bounces (temporary)")).toHaveText("5");
+  await expect(dd(page, "Reported as spam")).toHaveText("1");
+  await expect(dd(page, "Spam complaint rate")).toHaveText("1.1%");
+
+  // A collected feedback source with no complaints is a real zero.
+  await page.unrouteAll();
+  await openReport(page, app, { reports: { [c.id]: { ...live, complaints: 0, complaint_rate: 0 } } }, c);
+  await expect(dd(page, "Spam complaint rate")).toHaveText("0%");
+});
+
+test("the_complaints_tab_lists_who_reported_spam", async ({ page, app }) => {
+  const c = launched();
+  const recipients = { [c.id]: { complained: [{ message_id: "m1", contact_id: "c1", variant: 0, email: "angry@example.test", at: "2027-03-02T10:00:00Z", count: null, detail: "abuse report" }] } };
+  await openReport(page, app, { reports: { [c.id]: REPORT }, recipients }, c, "complaints");
+  const t = page.getByRole("table", { name: "Reported as spam" });
+  await expect(t).toContainText("angry@example.test");
+  await expect(t).toContainText("abuse report");
+});

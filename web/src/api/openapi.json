@@ -11787,7 +11787,8 @@
                 "id",
                 "scope",
                 "reason",
-                "created_at"
+                "created_at",
+                "source"
               ],
               "properties": {
                 "created_at": {
@@ -11845,6 +11846,10 @@
                 },
                 "scope": {
                   "$ref": "#/components/schemas/Scope"
+                },
+                "source": {
+                  "type": "string",
+                  "description": "Where it came from: empty for one a person added, `feedback` for one the relay reported."
                 },
                 "workspace_id": {
                   "type": [
@@ -12712,7 +12717,8 @@
           "id",
           "scope",
           "reason",
-          "created_at"
+          "created_at",
+          "source"
         ],
         "properties": {
           "created_at": {
@@ -12770,6 +12776,10 @@
           },
           "scope": {
             "$ref": "#/components/schemas/Scope"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it came from: empty for one a person added, `feedback` for one the relay reported."
           },
           "workspace_id": {
             "type": [

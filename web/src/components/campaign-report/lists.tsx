@@ -6,6 +6,7 @@ import { RecipientList } from "./recipients";
 
 const TEXT = {
   bounced: "Addresses the email could not be delivered to, with the reason the receiving server gave.",
+  complained: "People who marked this campaign's email as spam, as the mailbox provider reported it.",
   unsubscribed: "People who unsubscribed from this campaign's email.",
 } as const;
 

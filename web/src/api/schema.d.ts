@@ -3613,6 +3613,8 @@ export interface components {
                 note?: string | null;
                 reason: components["schemas"]["Reason"];
                 scope: components["schemas"]["Scope"];
+                /** @description Where it came from: empty for one a person added, `feedback` for one the relay reported. */
+                source: string;
                 /**
                  * Format: uuid
                  * @description Null for an instance-wide suppression, which applies to every workspace.
@@ -3989,6 +3991,8 @@ export interface components {
             note?: string | null;
             reason: components["schemas"]["Reason"];
             scope: components["schemas"]["Scope"];
+            /** @description Where it came from: empty for one a person added, `feedback` for one the relay reported. */
+            source: string;
             /**
              * Format: uuid
              * @description Null for an instance-wide suppression, which applies to every workspace.

@@ -41,7 +41,7 @@ export type VariantReport = Present<S["VariantReport"]>;
 export type Timeline = Present<S["ReportTimeline"]>;
 export type ReportRecipient = Present<S["ReportRecipient"]>;
 export type ReportDomains = Present<S["ReportDomains"]>;
-export type RecipientKind = "opened" | "clicked" | "bounced" | "unsubscribed";
+export type RecipientKind = "opened" | "clicked" | "bounced" | "complained" | "unsubscribed";
 
 export type EditableFields = Pick<
   Campaign,

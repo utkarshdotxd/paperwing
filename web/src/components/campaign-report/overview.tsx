@@ -4,12 +4,19 @@ import { type Report, percent } from "../../routes/campaign-model";
 import { showInstant } from "../../routes/campaigns";
 import { TableScroller } from "../table-scroller";
 
+const NOT_COLLECTED = "Not collected";
+
 /** The totals, all time: the date range below never changes them. */
 export function Overview({ report: r }: { report: Report }) {
   const rows: [string, string | number][] = [
     ["Sent", r.sent],
     ["Failed", r.failed],
     ["Bounced", r.bounced],
+    ["Bounce rate", percent(r.bounce_rate)],
+    ["Bounced after sending", r.feedback_collected ? r.late_hard_bounces : NOT_COLLECTED],
+    ["Soft bounces (temporary)", r.feedback_collected ? r.soft_bounces : NOT_COLLECTED],
+    ["Reported as spam", r.feedback_collected ? r.complaints : NOT_COLLECTED],
+    ["Spam complaint rate", r.feedback_collected ? percent(r.complaint_rate) : NOT_COLLECTED],
     ["Opened (approximate)", r.unique_opens],
     ["Total opens", r.total_opens],
     ["Open rate", percent(r.open_rate)],
@@ -32,7 +39,7 @@ export function Overview({ report: r }: { report: Report }) {
         ))}
       </dl>
       <p className="mt-2 text-fg-muted">
-        Opens are approximate: some mail apps load every image, others load none. Rates are of the emails sent.
+        Opens are approximate: some mail apps load every image, others load none. Rates are of the emails sent. "Not collected" means no feedback source is reading your relay yet, so late bounces and spam complaints are unknown, not zero.
       </p>
       <VariantTable variants={r.variants} />
     </>

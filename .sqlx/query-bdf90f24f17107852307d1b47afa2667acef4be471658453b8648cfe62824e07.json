@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id as \"id!\", workspace_id, scope as \"scope!: Scope\", email, domain,\n                  reason as \"reason!: Reason\", note, created_at as \"created_at!\",\n                  created_by_user_id, lifted_at, lifted_by_user_id\n           from address_suppressions\n           where (workspace_id = $1 or ($1::uuid is null and workspace_id is null))\n             and ($2 or lifted_at is null) and ($3::uuid is null or id < $3)\n           order by id desc limit $4",
+  "query": "select id as \"id!\", workspace_id, scope as \"scope!: Scope\", email, domain,\n                  reason as \"reason!: Reason\", note, created_at as \"created_at!\",\n                  created_by_user_id, lifted_at, lifted_by_user_id, source as \"source!\"\n           from address_suppressions where id = $2 and workspace_id is not distinct from $1",
   "describe": {
     "columns": [
       {
@@ -123,14 +123,23 @@
             "name": "lifted_by_user_id"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "source!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "address_suppressions",
+            "name": "source"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -144,8 +153,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "4da1aa98f89298e63d71c878c650b263b95ee4efe986466f719c85c57ae43c15"
+  "hash": "bdf90f24f17107852307d1b47afa2667acef4be471658453b8648cfe62824e07"
 }

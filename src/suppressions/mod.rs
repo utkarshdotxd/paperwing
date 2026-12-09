@@ -64,6 +64,8 @@ pub struct Suppression {
     /// Set when lifted. A lifted row stays, as history.
     pub lifted_at: Option<DateTime<Utc>>,
     pub lifted_by_user_id: Option<Uuid>,
+    /// Where it came from: empty for one a person added, `feedback` for one the relay reported.
+    pub source: String,
 }
 
 /// A suppression to add. `scope` decides which of `email` and `domain` is required, and the other
@@ -800,7 +802,7 @@ pub async fn get(
         Suppression,
         r#"select id as "id!", workspace_id, scope as "scope!: Scope", email, domain,
                   reason as "reason!: Reason", note, created_at as "created_at!",
-                  created_by_user_id, lifted_at, lifted_by_user_id
+                  created_by_user_id, lifted_at, lifted_by_user_id, source as "source!"
            from address_suppressions where id = $2 and workspace_id is not distinct from $1"#,
         workspace_id,
         id,
@@ -823,7 +825,7 @@ pub async fn list(
         Suppression,
         r#"select id as "id!", workspace_id, scope as "scope!: Scope", email, domain,
                   reason as "reason!: Reason", note, created_at as "created_at!",
-                  created_by_user_id, lifted_at, lifted_by_user_id
+                  created_by_user_id, lifted_at, lifted_by_user_id, source as "source!"
            from address_suppressions
            where (workspace_id = $1 or ($1::uuid is null and workspace_id is null))
              and ($2 or lifted_at is null) and ($3::uuid is null or id < $3)

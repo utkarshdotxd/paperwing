@@ -168,6 +168,7 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
         opened: [who(1), who(2, { email: null, variant: 1 })],
         clicked: [who(1, { detail: url })],
         bounced: [who(3, { count: null, detail: "550 5.1.1 no such mailbox" })],
+        complained: [who(5, { count: null, detail: "abuse report" })],
         unsubscribed: [who(4, { count: null })],
       },
     },
@@ -176,7 +177,7 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
   await openReport(page, app, seed, c, "overview");
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
-    for (const tab of ["overview", "opens", "links", "bounces", "unsubscribes", "domains"]) {
+    for (const tab of ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "domains"]) {
       await page.getByRole("navigation", { name: "Report sections" }).getByRole("link", { name: tab, exact: false }).first().click();
       await expect(page).toHaveURL(new RegExp(`tab=${tab}$`));
       if (tab === "opens") await expect(page.getByRole("table", { name: "First opened" })).toBeVisible();

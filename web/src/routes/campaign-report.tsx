@@ -111,6 +111,9 @@ export default function CampaignReportPage() {
                       {active === "bounces" ? (
                         <KindTab ws={ws} id={campaignId} kind="bounced" range={range} source={source} canExport={canExport} />
                       ) : null}
+                      {active === "complaints" ? (
+                        <KindTab ws={ws} id={campaignId} kind="complained" range={range} source={source} canExport={canExport} />
+                      ) : null}
                       {active === "unsubscribes" ? (
                         <KindTab ws={ws} id={campaignId} kind="unsubscribed" range={range} source={source} canExport={canExport} />
                       ) : null}
