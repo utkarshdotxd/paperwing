@@ -36,7 +36,9 @@ use super::{
     Frozen, LOCAL_FORMAT, MAX_VARIANTS, Mode, Refusal, State as CampaignState, Variant,
     frozen_usable, load, load_frozen, prepare,
     report::{
-        CampaignReport, report,
+        CampaignReport,
+        recipients::{RecipientsParams, ReportRecipient, recipients},
+        report,
         timeline::{ReportTimeline, TimelineParams, timeline},
     },
     schedule,
@@ -83,6 +85,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline",
             get(report_campaign_timeline),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients",
+            get(report_campaign_recipients),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -660,6 +666,33 @@ pub async fn report_campaign_timeline(
     authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
     let c = load(&state.pool, workspace_id, id).await?;
     Ok(Json(timeline(&state.pool, &c, params).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients",
+    operation_id = "report_campaign_recipients",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        RecipientsParams,
+    ),
+    responses(
+        (status = 200, body = Page<ReportRecipient>, description = "Newest event first"),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "unknown-link, to-before-from, a bad kind or cursor"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_recipients(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<RecipientsParams>,
+) -> ApiResult<Json<Page<ReportRecipient>>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(recipients(&state.pool, &c, params).await?))
 }
 
 // ---------------------------------------------------------------------------------------------

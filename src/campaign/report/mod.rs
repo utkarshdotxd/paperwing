@@ -15,6 +15,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 pub mod guard;
+pub mod recipients;
 pub mod timeline;
 
 use super::{Campaign, frozen_column, frozen_links};

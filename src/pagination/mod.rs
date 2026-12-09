@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -98,6 +99,32 @@ pub fn encode_row_cursor(row_number: i64) -> String {
     URL_SAFE_NO_PAD.encode(row_number.to_be_bytes())
 }
 
+/// The cursor for a list ordered by a time and then an id: eight big-endian bytes of microseconds
+/// since the epoch, then the id. Equal times are common (a thousand messages in one statement), so
+/// a cursor on the time alone would skip or repeat rows at a page boundary.
+pub fn encode_pair_cursor(at: DateTime<Utc>, id: Uuid) -> String {
+    let mut bytes = at.timestamp_micros().to_be_bytes().to_vec();
+    bytes.extend_from_slice(id.as_bytes());
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// [`encode_pair_cursor`]'s inverse; a malformed cursor is a 422. It grants nothing: the query it
+/// feeds still names the workspace and the campaign.
+pub fn decode_pair_cursor(cursor: &str) -> ApiResult<(DateTime<Utc>, Uuid)> {
+    URL_SAFE_NO_PAD
+        .decode(cursor)
+        .ok()
+        .filter(|bytes| bytes.len() == 24)
+        .and_then(|bytes| {
+            let micros = i64::from_be_bytes(bytes[..8].try_into().ok()?);
+            Some((
+                DateTime::from_timestamp_micros(micros)?,
+                Uuid::from_slice(&bytes[8..]).ok()?,
+            ))
+        })
+        .ok_or_else(|| ApiError::Validation(vec![FieldError::new("cursor", "invalid cursor")]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +194,27 @@ mod tests {
         let page = Page::from_rows(rows[..50].to_vec(), 50, |id| *id);
         assert_eq!(page.data.len(), 50);
         assert_eq!(page.next_cursor, None);
+    }
+}
+
+#[cfg(test)]
+mod pair_cursor_tests {
+    use super::*;
+
+    #[test]
+    fn a_pair_cursor_round_trips_to_the_microsecond() {
+        let at = DateTime::from_timestamp_micros(1_786_000_000_123_456).unwrap();
+        let id = Uuid::now_v7();
+        assert_eq!(
+            decode_pair_cursor(&encode_pair_cursor(at, id)).unwrap(),
+            (at, id)
+        );
+    }
+
+    #[test]
+    fn a_cursor_of_another_kind_or_garbage_is_refused() {
+        assert!(decode_pair_cursor(&encode_cursor(Uuid::now_v7())).is_err());
+        assert!(decode_pair_cursor(&encode_row_cursor(7)).is_err());
+        assert!(decode_pair_cursor("!!!").is_err());
     }
 }
