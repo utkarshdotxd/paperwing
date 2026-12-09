@@ -161,7 +161,7 @@ test("a_bad_range_or_cursor_is_a_422_and_never_a_500", async () => {
   const get = (q: string) => admin.request.get(`${base()}/campaigns/${campaignId}/report/${q}`);
   expect((await get("timeline?from=2027-03-02T00:00:00Z&to=2027-03-01T00:00:00Z")).status()).toBe(422);
   expect((await get("recipients?kind=opened&cursor=garbage")).status()).toBe(422);
-  expect((await get("recipients?kind=nonsense")).status()).toBe(400);
+  expect((await get("recipients?kind=nonsense")).status()).toBe(422);
 });
 
 test("another_workspaces_campaign_report_is_a_404_page_and_a_404_from_every_endpoint", async () => {

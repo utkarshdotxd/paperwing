@@ -75,7 +75,7 @@ export function Opens({
           ]}
         />
       )}
-      <h4 className="mt-6 font-medium">Who opened</h4>
+      <h3 className="mt-6 font-medium">Who opened</h3>
       <RecipientList ws={ws} id={id} kind="opened" range={range} source={source} canExport={canExport} />
     </>
   );

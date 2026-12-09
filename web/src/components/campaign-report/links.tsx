@@ -110,7 +110,7 @@ export function Links({
       )}
       {picked !== null ? (
         <>
-          <h4 className="mt-6 font-medium wrap-anywhere">Who clicked {picked.url}</h4>
+          <h3 className="mt-6 font-medium wrap-anywhere">Who clicked {picked.url}</h3>
           <RecipientList
             ws={ws}
             id={id}

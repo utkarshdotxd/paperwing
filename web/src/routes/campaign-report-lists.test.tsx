@@ -3,9 +3,11 @@
 // The report's chart, range control, recipient lists and link table in a real browser, over the
 // stubbed API (`campaign-stub.ts`).
 
+import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect } from "@playwright/test";
 
 import { test } from "../../e2e/support/app";
+import { expectNoViolations } from "../../e2e/support/axe";
 import type { ReportRecipient } from "./campaign-model";
 import { REPORT, TWO, launched, openReport } from "./campaign-report-fixtures";
 
@@ -153,4 +155,34 @@ test("a_bounce_shows_its_reason", async ({ page, app }) => {
   const recipients = { [c.id]: { bounced: [who(1, { count: null, detail: "550 5.1.1 no such mailbox" })] } };
   await openReport(page, app, { reports: { [c.id]: REPORT }, recipients }, c, "bounces");
   await expect(page.getByRole("table", { name: "Bounced" })).toContainText("550 5.1.1 no such mailbox");
+});
+
+test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
+  const c = launched({ variants: TWO });
+  const url = "https://example.test/sale";
+  const seed = {
+    reports: { [c.id]: REPORT },
+    timelines: { [c.id]: { bucket: "day" as const, buckets: [day(1, 5, 2), day(2, 0, 0), day(3, 3, 1)] } },
+    recipients: {
+      [c.id]: {
+        opened: [who(1), who(2, { email: null, variant: 1 })],
+        clicked: [who(1, { detail: url })],
+        bounced: [who(3, { count: null, detail: "550 5.1.1 no such mailbox" })],
+        unsubscribed: [who(4, { count: null })],
+      },
+    },
+    domains: { [c.id]: { domains: [{ domain: "example.test", sent: 3, unique_opens: 2, unique_clicks: 1, bounced: 1 }] } },
+  };
+  await openReport(page, app, seed, c, "overview");
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    for (const tab of ["overview", "opens", "links", "bounces", "unsubscribes", "domains"]) {
+      await page.getByRole("navigation", { name: "Report sections" }).getByRole("link", { name: tab, exact: false }).first().click();
+      await expect(page).toHaveURL(new RegExp(`tab=${tab}$`));
+      if (tab === "opens") await expect(page.getByRole("table", { name: "First opened" })).toBeVisible();
+      if (tab === "links") await page.getByRole("button", { name: /Show who clicked/ }).first().click();
+      if (tab === "domains") await expect(page.getByRole("table", { name: /By recipient domain/ })).toBeVisible();
+      await expectNoViolations(new AxeBuilder({ page }), `${tab}, ${theme}`);
+    }
+  }
 });
