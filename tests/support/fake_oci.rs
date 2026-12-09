@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 pub const TENANCY: &str = "ocid1.tenancy.oc1..tenancy";
 pub const USER: &str = "ocid1.user.oc1..user";
-pub const FINGERPRINT: &str = "aa:bb:cc:dd";
+pub const FINGERPRINT: &str = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99";
 pub const COMPARTMENT: &str = "ocid1.compartment.oc1..comp";
 pub const KEY_PEM: &str = include_str!("../fixtures/dkim/signing-2048-pkcs8.pem");
 

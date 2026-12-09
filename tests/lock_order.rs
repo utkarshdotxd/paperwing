@@ -1431,6 +1431,7 @@ async fn the_foreign_key_graph_is_the_one_the_adr_rules_on(pool: PgPool) {
             "contacts -> contact_tags (c)",
             "contacts -> jobs (c)",
             "contacts -> list_memberships (c)",
+            "feedback_sources -> feedback_events (c)",
             "forms -> form_lists (c)",
             "imports -> import_errors (c)",
             "lists -> consent_log (n)",
@@ -1439,6 +1440,7 @@ async fn the_foreign_key_graph_is_the_one_the_adr_rules_on(pool: PgPool) {
             "lists -> jobs (c)",
             "lists -> list_memberships (c)",
             "lists -> suppressions (n)",
+            "relays -> feedback_sources (n)",
             "relays -> relay_buckets (c)",
             "selection_snapshots -> selection_snapshot_members (c)",
             "tags -> contact_tags (c)",
@@ -1458,6 +1460,7 @@ async fn the_foreign_key_graph_is_the_one_the_adr_rules_on(pool: PgPool) {
             "workspaces -> campaigns (c)",
             "workspaces -> contacts (c)",
             "workspaces -> custom_fields (c)",
+            "workspaces -> feedback_sources (c)",
             "workspaces -> forms (c)",
             "workspaces -> imports (c)",
             "workspaces -> invites (c)",
@@ -2804,4 +2807,207 @@ fn nothing_in_src_deletes_a_workspace() {
          than editing this test",
         hits.join("\n  ")
     );
+}
+
+// ---- M3a: feedback intake ----------------------------------------------------------------------
+
+async fn feedback_source(
+    pool: &PgPool,
+    workspace: Uuid,
+    name: &str,
+) -> paperwing::feedback::Source {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "insert into feedback_sources (id, workspace_id, name, kind, config) \
+         values ($1, $2, $3, 'oci', '{}')",
+    )
+    .bind(id)
+    .bind(workspace)
+    .bind(name)
+    .execute(pool)
+    .await
+    .expect("a feedback source");
+    paperwing::feedback::Source {
+        id,
+        workspace_id: workspace,
+        relay_id: None,
+    }
+}
+
+fn complaint_event(id: &str, to: &str) -> paperwing::feedback::FeedbackEvent {
+    paperwing::feedback::FeedbackEvent {
+        external_id: id.to_owned(),
+        kind: paperwing::feedback::EventKind::Complaint,
+        class: None,
+        recipient: to.to_owned(),
+        message_ref: None,
+        accepted_at: None,
+        occurred_at: Utc::now(),
+        category: None,
+        code: None,
+        detail: None,
+    }
+}
+
+/// **Two intakes over the same two addresses in opposite orders** (the intake's analogue of the
+/// flush test above). `feedback::ingest` takes the address lock for every address in a chunk, in
+/// ascending key order whatever order the events came in. A third transaction holds X; intake 1
+/// reads `[X, Y]` and intake 2 `[Y, X]`; both wait on X; the wedge goes. Both must commit, and
+/// each address is suppressed once.
+///
+/// Red-first by dropping the sort in `ingest_chunk`: intake 2 then holds Y while it waits on X,
+/// intake 1 is granted X first and asks for Y, and Postgres aborts one side with `40P01`.
+#[sqlx::test]
+async fn two_feedback_intakes_over_the_same_addresses_in_opposite_orders_both_commit(pool: PgPool) {
+    let _gate = GATE.acquire().await.expect("the concurrency gate");
+    let pool = own_pool(&pool).await;
+    let (fx, _) = fixture(&pool, &[]).await;
+    let mut probe = pool.acquire().await.expect("a probe connection");
+    let secrets = std::sync::Arc::clone(&fx.app.state.secrets);
+    let (x, y) = ("x@example.com", "y@example.com");
+    let one = feedback_source(&pool, fx.workspace, "one").await;
+    let two = feedback_source(&pool, fx.workspace, "two").await;
+
+    let held = wedge_address(&pool, &secrets, x).await;
+    let mut running = Vec::new();
+    for (waiting, (source, order)) in (1..).zip([(one, [x, y]), (two, [y, x])]) {
+        let (pool, secrets) = (pool.clone(), std::sync::Arc::clone(&secrets));
+        running.push(tokio::spawn(async move {
+            let events: Vec<_> = order
+                .iter()
+                .enumerate()
+                .map(|(i, to)| complaint_event(&format!("{waiting}-{i}"), to))
+                .collect();
+            paperwing::feedback::ingest::ingest(&pool, &secrets, &source, &events).await
+        }));
+        settle(&mut probe, waiting).await;
+    }
+    held.commit().await.expect("release the wedge");
+    for (i, intake) in running.into_iter().enumerate() {
+        let done = intake.await.expect("the intake task");
+        assert!(done.is_ok(), "intake {i}: {done:?}");
+    }
+    let rows: i64 = sqlx::query_scalar(
+        "select count(*) from suppressions where workspace_id = $1 and reason = 'complained'",
+    )
+    .bind(fx.workspace)
+    .fetch_one(&pool)
+    .await
+    .expect("suppressions");
+    assert_eq!(rows, 2, "each address is suppressed once");
+}
+
+/// **An intake and a one-click for the same address, in both arrival orders.** Both take the
+/// address lock first and then write that address's `suppressions` row, so they queue on the lock
+/// and the second keeps the first's row. Red-first by an intake that writes its suppression before
+/// it takes the lock, which cycles with a one-click granted the lock first.
+#[sqlx::test]
+async fn a_feedback_intake_and_a_one_click_for_the_same_address_both_commit(pool: PgPool) {
+    let _gate = GATE.acquire().await.expect("the concurrency gate");
+    let pool = own_pool(&pool).await;
+    let (fx, _) = fixture(&pool, &["news"]).await;
+    let mut probe = pool.acquire().await.expect("a probe connection");
+    let secrets = std::sync::Arc::clone(&fx.app.state.secrets);
+    let link = fx.unsub();
+    let source = feedback_source(&pool, fx.workspace, "oci").await;
+
+    for intake_first in [true, false] {
+        sqlx::query("delete from suppressions where workspace_id = $1")
+            .bind(fx.workspace)
+            .execute(&pool)
+            .await
+            .expect("a fresh address");
+        let held = wedge_address(&pool, &secrets, "ada@example.com").await;
+        let intake = {
+            let (pool, secrets) = (pool.clone(), std::sync::Arc::clone(&secrets));
+            let id = format!("e-{intake_first}");
+            async move {
+                let events = [complaint_event(&id, "ada@example.com")];
+                paperwing::feedback::ingest::ingest(&pool, &secrets, &source, &events).await
+            }
+        };
+        let one_click = {
+            let app = TestApp::new(pool.clone()).await;
+            let path = format!("/u/{link}");
+            async move { app.post(&path).text(ONE_CLICK).await }
+        };
+        let (intake, one_click) = if intake_first {
+            let i = tokio::spawn(intake);
+            settle(&mut probe, 1).await;
+            let o = tokio::spawn(one_click);
+            settle(&mut probe, 2).await;
+            (i, o)
+        } else {
+            let o = tokio::spawn(one_click);
+            settle(&mut probe, 1).await;
+            let i = tokio::spawn(intake);
+            settle(&mut probe, 2).await;
+            (i, o)
+        };
+        held.commit().await.expect("release the wedge");
+        let done = intake.await.expect("the intake task");
+        assert!(done.is_ok(), "intake_first {intake_first}: {done:?}");
+        no_server_error(
+            "the one-click",
+            &one_click.await.expect("the one-click task"),
+        );
+        let reasons: Vec<String> = sqlx::query_scalar(
+            "select reason from suppressions where workspace_id = $1 and lifted_at is null",
+        )
+        .bind(fx.workspace)
+        .fetch_all(&pool)
+        .await
+        .expect("suppressions");
+        let first = if intake_first {
+            "complained"
+        } else {
+            "unsubscribed_all"
+        };
+        assert_eq!(
+            reasons,
+            [first],
+            "the first arrival's row is the only one (intake_first: {intake_first})"
+        );
+    }
+}
+
+/// **An intake and the deletion of its own source.** The intake writes a ledger row (child) and is
+/// checked against the `feedback_sources` row last, through `feedback_events_source_id_fkey`; the
+/// deletion takes that row and cascades to the ledger. The intake holds nothing the deletion asks
+/// for — an uncommitted insert is invisible to the cascade's scan — so there is no cycle: the
+/// intake waits for the row, and when the deletion commits the foreign key refuses (`23503`) and
+/// the chunk rolls back. That error is the correct outcome and `40P01` is the wrong one.
+#[sqlx::test]
+async fn a_feedback_intake_and_the_deletion_of_its_source_do_not_deadlock(pool: PgPool) {
+    let _gate = GATE.acquire().await.expect("the concurrency gate");
+    let pool = own_pool(&pool).await;
+    let (fx, _) = fixture(&pool, &[]).await;
+    let mut probe = pool.acquire().await.expect("a probe connection");
+    let secrets = std::sync::Arc::clone(&fx.app.state.secrets);
+    let source = feedback_source(&pool, fx.workspace, "oci").await;
+    let path = format!(
+        "/api/v1/workspaces/{}/feedback-sources/{}",
+        fx.workspace, source.id
+    );
+
+    let held = wedge_address(&pool, &secrets, "ada@example.com").await;
+    let intake = {
+        let (pool, secrets) = (pool.clone(), std::sync::Arc::clone(&secrets));
+        tokio::spawn(async move {
+            let events = [complaint_event("e1", "ada@example.com")];
+            paperwing::feedback::ingest::ingest(&pool, &secrets, &source, &events).await
+        })
+    };
+    settle(&mut probe, 1).await;
+    let deleted = fx.admin.delete(&path).await;
+    deleted.assert_status(StatusCode::NO_CONTENT);
+    held.commit().await.expect("release the wedge");
+    match intake.await.expect("the intake task") {
+        Ok(_) => {}
+        Err(e) => assert_eq!(
+            sqlstate(&e),
+            "23503",
+            "not a deadlock, not anything else: {e}"
+        ),
+    }
 }

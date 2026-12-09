@@ -74,6 +74,12 @@ pub mod actions {
     pub const RELAY_CREATED: &str = "relay.created";
     pub const RELAY_UPDATED: &str = "relay.updated";
     pub const RELAY_DELETED: &str = "relay.deleted";
+    // Metadata names the source and its region, and on an update which fields were sent. Never the
+    // private key.
+    pub const FEEDBACK_SOURCE_CREATED: &str = "feedback_source.created";
+    pub const FEEDBACK_SOURCE_UPDATED: &str = "feedback_source.updated";
+    pub const FEEDBACK_SOURCE_DELETED: &str = "feedback_source.deleted";
+    pub const FEEDBACK_SOURCE_CREDENTIALS_REPLACED: &str = "feedback_source.credentials_replaced";
     // Metadata names the domain and, on an update, which fields were sent. Never the DKIM key.
     pub const SENDING_DOMAIN_CREATED: &str = "sending_domain.created";
     pub const SENDING_DOMAIN_UPDATED: &str = "sending_domain.updated";
