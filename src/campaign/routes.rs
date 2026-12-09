@@ -37,6 +37,7 @@ use super::{
     frozen_usable, load, load_frozen, prepare,
     report::{
         CampaignReport, csv,
+        domains::{ReportDomains, domains},
         recipients::{RecipientsParams, ReportRecipient, recipients, validate},
         report,
         timeline::{ReportTimeline, TimelineParams, timeline},
@@ -93,6 +94,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv",
             get(export_campaign_report_recipients),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
+            get(report_campaign_domains),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -777,6 +782,30 @@ pub async fn export_campaign_report_recipients(
             .into_response(),
         Err(e) => (quota.headers, e).into_response(),
     })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
+    operation_id = "report_campaign_domains",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+    ),
+    responses(
+        (status = 200, body = ReportDomains),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_domains(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+) -> ApiResult<Json<ReportDomains>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(domains(&state.pool, &c).await?))
 }
 
 // ---------------------------------------------------------------------------------------------

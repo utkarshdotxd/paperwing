@@ -15,6 +15,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 pub mod csv;
+pub mod domains;
 pub mod guard;
 pub mod recipients;
 pub mod timeline;
