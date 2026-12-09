@@ -28,7 +28,7 @@ export async function stubCampaignApi(
   await page.route(/\/api\/v1\/workspaces\//, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    const [, , , , ws = "", area, id, verb] = url.pathname.split("/");
+    const [, , , , ws = "", area, id, verb, sub] = url.pathname.split("/");
     const method = req.method();
     log.push({ method, path: url.pathname });
     const body = (): never => req.postDataJSON() as never;
@@ -93,8 +93,29 @@ export async function stubCampaignApi(
         return answer(await source.schedule(ws, id, body()));
       case "winner":
         return answer(await source.winner(ws, id, body()));
-      case "report":
-        return answer(await source.report(ws, id));
+      case "report": {
+        if (sub === undefined) return answer(await source.report(ws, id));
+        if (sub === "domains") return answer(await source.domains(ws, id));
+        const q = url.searchParams;
+        const range = { from: q.get("from"), to: q.get("to") };
+        if (sub === "timeline") {
+          const bucket = q.get("bucket");
+          return answer(await source.timeline(ws, id, { range, ...(bucket ? { bucket: bucket as "hour" | "day" } : {}) }));
+        }
+        if (sub !== "recipients") return route.fulfill({ status: 404, contentType: ERROR, body: "{}" });
+        const variant = q.get("variant");
+        const link = q.get("link");
+        const cursor = q.get("cursor");
+        return answer(
+          await source.recipients(ws, id, {
+            kind: q.get("kind") as "opened",
+            range,
+            ...(variant === null ? {} : { variant: Number(variant) }),
+            ...(link === null ? {} : { link: Number(link) }),
+            ...(cursor ? { cursor } : {}),
+          }),
+        );
+      }
       case "unschedule":
       case "pause":
       case "resume":

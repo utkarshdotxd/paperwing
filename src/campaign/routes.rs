@@ -15,7 +15,10 @@
 //! writes `workspace_id`, so none takes anything on `workspaces` except `create_campaign`'s insert.
 //! `prepare` and every `mrml` run happen before the transaction opens.
 
-use std::{collections::HashSet, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 
 use axum::{
     Json, Router,
@@ -35,7 +38,13 @@ use super::{
     Campaign, CampaignCounts, CampaignEstimate, CampaignPreview, CampaignSummary, CampaignView,
     Frozen, LOCAL_FORMAT, MAX_VARIANTS, Mode, Refusal, State as CampaignState, Variant,
     frozen_usable, load, load_frozen, prepare,
-    report::{CampaignReport, report},
+    report::{
+        CampaignReport, csv,
+        domains::{ReportDomains, domains},
+        recipients::{RecipientsParams, ReportRecipient, recipients, validate},
+        report,
+        timeline::{ReportTimeline, TimelineParams, timeline},
+    },
     schedule,
 };
 use crate::{
@@ -76,6 +85,22 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report",
             get(report_campaign),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline",
+            get(report_campaign_timeline),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients",
+            get(report_campaign_recipients),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv",
+            get(export_campaign_report_recipients),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
+            get(report_campaign_domains),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -569,15 +594,52 @@ pub async fn list_campaigns(
     .bind(limit + 1)
     .fetch_all(&state.pool)
     .await?;
+    // Two grouped reads for the whole page, not two per row. A campaign with no messages is absent
+    // from both and reads as zeros.
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let engaged: HashMap<Uuid, (i64, i64)> = sqlx::query_as::<_, (Uuid, i64, i64)>(
+        "select campaign_id,
+                count(*) filter (where opened_at is not null),
+                count(*) filter (where clicked_at is not null)
+         from messages where workspace_id = $1 and campaign_id = any($2) group by campaign_id",
+    )
+    .bind(workspace_id)
+    .bind(&ids)
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .map(|(id, opens, clicks)| (id, (opens, clicks)))
+    .collect();
+    let unsubscribed: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
+        "select source_ref, count(distinct contact_id) from consent_log
+         where workspace_id = $1 and action = 'unsubscribed' and source_ref = any($2)
+         group by source_ref",
+    )
+    .bind(workspace_id)
+    .bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>())
+    .fetch_all(&state.pool)
+    .await?
+    .into_iter()
+    .collect();
     let rows = rows
         .into_iter()
-        .map(|r| CampaignSummary {
-            id: r.id,
-            name: r.name,
-            state: r.state,
-            send_at: r.send_at,
-            counts: CampaignCounts::new(r.total, r.sent, r.failed, r.bounced, r.unknown, r.skipped),
-            updated_at: r.updated_at,
+        .map(|r| {
+            let (unique_opens, unique_clicks) = engaged.get(&r.id).copied().unwrap_or((0, 0));
+            CampaignSummary {
+                id: r.id,
+                name: r.name,
+                state: r.state,
+                send_at: r.send_at,
+                counts: CampaignCounts::new(
+                    r.total, r.sent, r.failed, r.bounced, r.unknown, r.skipped,
+                ),
+                unique_opens,
+                unique_clicks,
+                unsubscribed: unsubscribed.get(&r.id.to_string()).copied().unwrap_or(0),
+                open_rate: super::report::rate(unique_opens, r.sent),
+                click_rate: super::report::rate(unique_clicks, r.sent),
+                updated_at: r.updated_at,
+            }
         })
         .collect();
     Ok(Json(Page::from_rows(rows, limit, |c| c.id)))
@@ -626,6 +688,164 @@ pub async fn report_campaign(
     authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
     let c = load(&state.pool, workspace_id, id).await?;
     Ok(Json(report(&state.pool, &c).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline",
+    operation_id = "report_campaign_timeline",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        TimelineParams,
+    ),
+    responses(
+        (status = 200, body = ReportTimeline),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "range-too-wide or to-before-from"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_timeline(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<TimelineParams>,
+) -> ApiResult<Json<ReportTimeline>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(timeline(&state.pool, &c, params).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients",
+    operation_id = "report_campaign_recipients",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        RecipientsParams,
+    ),
+    responses(
+        (status = 200, body = Page<ReportRecipient>, description = "Newest event first"),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "unknown-link, to-before-from, a bad kind or cursor"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_recipients(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<RecipientsParams>,
+) -> ApiResult<Json<Page<ReportRecipient>>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(recipients(&state.pool, &c, params).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv",
+    operation_id = "export_campaign_report_recipients",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+        RecipientsParams,
+    ),
+    responses(
+        (status = 200, description = "The list as CSV, streamed", content_type = "text/csv", body = String),
+        (status = 403, description = "insufficient-role: export takes admin"),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 422, description = "unknown-link, to-before-from, a bad kind"),
+        (status = 429, description = "rate-limited: the workspace's exports for this minute"),
+        (status = 503, description = "export-capacity: the instance is streaming as many exports as it may"),
+    ),
+)]
+pub async fn export_campaign_report_recipients(
+    State(state): State<AppState>,
+    meta: RequestMeta,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+    ApiQuery(params): ApiQuery<RecipientsParams>,
+) -> ApiResult<Response> {
+    // As `export_contacts`: authorise on a connection given straight back, then the workspace's
+    // quota, then one of the instance's few export slots, and only then the streaming connection.
+    authorize(&state.pool, &principal, workspace_id, Role::Admin).await?;
+    let quota = state.export_limit.check(workspace_id);
+    if let Some(retry_after_secs) = quota.over {
+        return Ok((
+            quota.headers,
+            ApiError::TooManyRequests { retry_after_secs },
+        )
+            .into_response());
+    }
+    let Ok(permit) = state.export_slots.clone().try_acquire_owned() else {
+        return Ok((
+            quota.headers,
+            [("retry-after", "5")],
+            ApiError::ServiceUnavailable("export-capacity"),
+        )
+            .into_response());
+    };
+    let filename = format!("campaign-{id}-{}.csv", params.kind.as_str());
+    let prepared = async {
+        let c = load(&state.pool, workspace_id, id).await?;
+        let url = validate(&state.pool, &c, &params).await?;
+        let conn = state.pool.acquire().await?;
+        Ok::<_, ApiError>(csv::start(
+            state.pool.clone(),
+            conn,
+            c,
+            params,
+            url,
+            meta,
+            principal.actor(),
+            crate::contacts::export::SEND_TIMEOUT,
+            permit,
+        ))
+    }
+    .await;
+    Ok(match prepared {
+        Ok(body) => (
+            quota.headers,
+            [
+                ("content-type", "text/csv; charset=utf-8".to_owned()),
+                (
+                    "content-disposition",
+                    format!("attachment; filename=\"{filename}\""),
+                ),
+                ("cache-control", "no-store".to_owned()),
+            ],
+            body,
+        )
+            .into_response(),
+        Err(e) => (quota.headers, e).into_response(),
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
+    operation_id = "report_campaign_domains",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+    ),
+    responses(
+        (status = 200, body = ReportDomains),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_domains(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+) -> ApiResult<Json<ReportDomains>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(domains(&state.pool, &c).await?))
 }
 
 // ---------------------------------------------------------------------------------------------

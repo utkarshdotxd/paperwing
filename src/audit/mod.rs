@@ -41,6 +41,7 @@ pub mod actions {
     pub const CONTACTS_BULK_UNSUBSCRIBED: &str = "contacts.bulk_unsubscribed";
     pub const CONTACTS_BULK_DELETED: &str = "contacts.bulk_deleted";
     pub const CONTACTS_EXPORTED: &str = "contacts.exported";
+    pub const CAMPAIGN_REPORT_EXPORTED: &str = "campaign.report_exported";
     pub const IMPORT_UPLOADED: &str = "import.uploaded";
     pub const IMPORT_STARTED: &str = "import.started";
     pub const IMPORT_FINISHED: &str = "import.finished";

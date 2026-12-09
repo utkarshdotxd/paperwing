@@ -1754,3 +1754,96 @@ async fn a_launched_campaign_previews_from_its_frozen_rendition(pool: PgPool) {
         .await
         .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test]
+async fn the_list_carries_opens_clicks_unsubscribes_and_rates(pool: PgPool) {
+    let t = tenant(&pool, "acme").await;
+    let quiet = draft(&t, "quiet").await;
+    let busy = draft(&t, "busy").await;
+    sqlx::query("update campaigns set sent = 4 where id = $1")
+        .bind(busy)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let contact = Uuid::now_v7();
+    sqlx::query("insert into contacts (id, workspace_id, email) values ($1, $2, 'u@x.test')")
+        .bind(contact)
+        .bind(t.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (opened, clicked) in [(true, true), (true, false), (false, false), (false, false)] {
+        sqlx::query(
+            "insert into messages (id, workspace_id, campaign_id, contact_id, status, opened_at, clicked_at)
+             values ($1, $2, $3, $4, 'sent', case when $5 then now() end, case when $6 then now() end)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(t.id)
+        .bind(busy)
+        .bind(Uuid::now_v7())
+        .bind(opened)
+        .bind(clicked)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // The same contact leaving through two lists counts once.
+    for _ in 0..2 {
+        sqlx::query(
+            "insert into consent_log (id, workspace_id, contact_id, action, source, source_ref)
+             values ($1, $2, $3, 'unsubscribed', 'one_click', $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(t.id)
+        .bind(contact)
+        .bind(busy.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let page = t.viewer.get(&campaigns_path(t.id)).await.json::<Value>();
+    let row = |name: &str| {
+        page["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let busy_row = row("busy");
+    assert_eq!(busy_row["unique_opens"], 2);
+    assert_eq!(busy_row["unique_clicks"], 1);
+    assert_eq!(busy_row["unsubscribed"], 1);
+    assert_eq!(busy_row["open_rate"], 0.5);
+    assert_eq!(busy_row["click_rate"], 0.25);
+    let quiet_row = row("quiet");
+    assert_eq!(quiet_row["id"], json!(quiet));
+    assert_eq!(quiet_row["unique_opens"], 0);
+    assert!(quiet_row["open_rate"].is_null() && quiet_row["click_rate"].is_null());
+}
+
+#[sqlx::test]
+async fn another_workspaces_messages_do_not_count_in_the_list(pool: PgPool) {
+    let a = tenant(&pool, "acme").await;
+    let b = tenant(&pool, "other").await;
+    let mine = draft(&a, "mine").await;
+    // A message in workspace B that names A's campaign id is refused by the composite key, so the
+    // only way to put engagement near this list is B's own campaign; A's list must not show it.
+    let theirs = draft(&b, "theirs").await;
+    sqlx::query(
+        "insert into messages (id, workspace_id, campaign_id, contact_id, status, opened_at)
+         values ($1, $2, $3, $4, 'sent', now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(b.id)
+    .bind(theirs)
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let page = a.viewer.get(&campaigns_path(a.id)).await.json::<Value>();
+    assert_eq!(page["data"].as_array().unwrap().len(), 1);
+    assert_eq!(page["data"][0]["id"], json!(mine));
+    assert_eq!(page["data"][0]["unique_opens"], 0);
+}

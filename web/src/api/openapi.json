@@ -1959,6 +1959,374 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains": {
+      "get": {
+        "tags": [
+          "crate::campaign::routes"
+        ],
+        "operationId": "report_campaign_domains",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Campaign id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDomains"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such campaign in this workspace"
+          },
+          "503": {
+            "description": "report-too-slow: the read passed its ten second limit"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients": {
+      "get": {
+        "tags": [
+          "crate::campaign::routes"
+        ],
+        "operationId": "report_campaign_recipients",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Campaign id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecipientKind"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "0-based. Required with `link`; otherwise narrows to one variant.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "description": "0-based position in the variant's link table; only with `kind=clicked`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Narrow the event time (`at`), inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from the previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest event first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReportRecipient"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such campaign in this workspace"
+          },
+          "422": {
+            "description": "unknown-link, to-before-from, a bad kind or cursor"
+          },
+          "503": {
+            "description": "report-too-slow: the read passed its ten second limit"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/recipients.csv": {
+      "get": {
+        "tags": [
+          "crate::campaign::routes"
+        ],
+        "operationId": "export_campaign_report_recipients",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Campaign id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecipientKind"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "0-based. Required with `link`; otherwise narrows to one variant.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "description": "0-based position in the variant's link table; only with `kind=clicked`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Narrow the event time (`at`), inclusive.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from the previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list as CSV, streamed",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: export takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such campaign in this workspace"
+          },
+          "422": {
+            "description": "unknown-link, to-before-from, a bad kind"
+          },
+          "429": {
+            "description": "rate-limited: the workspace's exports for this minute"
+          },
+          "503": {
+            "description": "export-capacity: the instance is streaming as many exports as it may"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/timeline": {
+      "get": {
+        "tags": [
+          "crate::campaign::routes"
+        ],
+        "operationId": "report_campaign_timeline",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Campaign id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start of the range; defaults to the campaign's launch.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "End of the range; defaults to now, or the campaign's finish if that is later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "description": "`hour` for a range of seven days or less, otherwise `day`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Bucket"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportTimeline"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such campaign in this workspace"
+          },
+          "422": {
+            "description": "range-too-wide or to-before-from"
+          },
+          "503": {
+            "description": "report-too-slow: the read passed its ten second limit"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/campaigns/{id}/resume": {
       "post": {
         "tags": [
@@ -6766,6 +7134,13 @@
         },
         "additionalProperties": false
       },
+      "Bucket": {
+        "type": "string",
+        "enum": [
+          "hour",
+          "day"
+        ]
+      },
       "BulkList": {
         "type": "object",
         "description": "`BulkTarget` and a list.",
@@ -7049,16 +7424,47 @@
           "unique_opens",
           "unique_clicks",
           "unsubscribed",
-          "links"
+          "links",
+          "total_opens",
+          "variants"
         ],
         "properties": {
           "bounced": {
             "type": "integer",
             "format": "int64"
           },
+          "click_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "click_to_open_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`unique_clicks` over `unique_opens`; `None` when nobody opened."
+          },
           "failed": {
             "type": "integer",
             "format": "int64"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "launched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "links": {
             "type": "array",
@@ -7067,9 +7473,22 @@
             },
             "description": "Every link in every variant's frozen table, ordered by `(variant, link)`; empty before a\nlaunch."
           },
+          "open_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Fractions of `sent`, in `[0, 1]`; `None` when nothing was sent."
+          },
           "sent": {
             "type": "integer",
             "format": "int64"
+          },
+          "total_opens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Opens, repeats included. A message that was only clicked counts one."
           },
           "unique_clicks": {
             "type": "integer",
@@ -7085,6 +7504,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Contacts who unsubscribed through this campaign's message, counted once however many lists."
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantReport"
+            },
+            "description": "One row per variant that has messages, ordered by `variant`."
           }
         }
       },
@@ -7140,9 +7566,19 @@
           "name",
           "state",
           "counts",
+          "unique_opens",
+          "unique_clicks",
+          "unsubscribed",
           "updated_at"
         ],
         "properties": {
+          "click_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "counts": {
             "$ref": "#/components/schemas/CampaignCounts"
           },
@@ -7153,6 +7589,14 @@
           "name": {
             "type": "string"
           },
+          "open_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Fractions of `counts.sent`; `None` when nothing was sent."
+          },
           "send_at": {
             "type": [
               "string",
@@ -7162,6 +7606,21 @@
           },
           "state": {
             "$ref": "#/components/schemas/CampaignState"
+          },
+          "unique_clicks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages with at least one click."
+          },
+          "unique_opens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages opened at least once. Zero before a launch."
+          },
+          "unsubscribed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Contacts who unsubscribed through this campaign's messages."
           },
           "updated_at": {
             "type": "string",
@@ -7900,6 +8359,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "DomainRow": {
+        "type": "object",
+        "required": [
+          "sent",
+          "unique_opens",
+          "unique_clicks",
+          "bounced"
+        ],
+        "properties": {
+          "bounced": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` for messages whose contact has since been erased. `other` is every domain past the\nten busiest (a real domain has a dot, so none is called that)."
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unique_clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unique_opens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Eligibility": {
         "type": "object",
@@ -9428,9 +9921,19 @@
                 "name",
                 "state",
                 "counts",
+                "unique_opens",
+                "unique_clicks",
+                "unsubscribed",
                 "updated_at"
               ],
               "properties": {
+                "click_rate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
                 "counts": {
                   "$ref": "#/components/schemas/CampaignCounts"
                 },
@@ -9441,6 +9944,14 @@
                 "name": {
                   "type": "string"
                 },
+                "open_rate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "description": "Fractions of `counts.sent`; `None` when nothing was sent."
+                },
                 "send_at": {
                   "type": [
                     "string",
@@ -9450,6 +9961,21 @@
                 },
                 "state": {
                   "$ref": "#/components/schemas/CampaignState"
+                },
+                "unique_clicks": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Messages with at least one click."
+                },
+                "unique_opens": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Messages opened at least once. Zero before a launch."
+                },
+                "unsubscribed": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Contacts who unsubscribed through this campaign's messages."
                 },
                 "updated_at": {
                   "type": "string",
@@ -10321,6 +10847,73 @@
           }
         }
       },
+      "Page_ReportRecipient": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "message_id",
+                "contact_id",
+                "variant",
+                "at"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "First open, first click (for a link, that link's first click), the bounce, or the\nunsubscribe."
+                },
+                "contact_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Opens or clicks; `None` for a bounce or an unsubscribe."
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The link's URL for a link filter; the stored relay text for a bounce."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`None` once the contact has been erased; the message row stays."
+                },
+                "message_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "variant": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Page_Segment": {
         "type": "object",
         "required": [
@@ -10822,6 +11415,15 @@
           "gdpr_erasure"
         ]
       },
+      "RecipientKind": {
+        "type": "string",
+        "enum": [
+          "opened",
+          "clicked",
+          "bounced",
+          "unsubscribed"
+        ]
+      },
       "RelayView": {
         "type": "object",
         "description": "A relay as the API shows it. There is no password field, on purpose: `has_password` is all an\noperator may learn about it.",
@@ -10885,6 +11487,88 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ReportDomains": {
+        "type": "object",
+        "required": [
+          "domains"
+        ],
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DomainRow"
+            }
+          }
+        }
+      },
+      "ReportRecipient": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "contact_id",
+          "variant",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "First open, first click (for a link, that link's first click), the bounce, or the\nunsubscribe."
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Opens or clicks; `None` for a bounce or an unsubscribe."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The link's URL for a link filter; the stored relay text for a bounce."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` once the contact has been erased; the message row stays."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variant": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReportTimeline": {
+        "type": "object",
+        "required": [
+          "bucket",
+          "buckets"
+        ],
+        "properties": {
+          "bucket": {
+            "$ref": "#/components/schemas/Bucket"
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelinePoint"
+            }
           }
         }
       },
@@ -11583,6 +12267,31 @@
           }
         }
       },
+      "TimelinePoint": {
+        "type": "object",
+        "required": [
+          "at",
+          "opens",
+          "clicks"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The start of the bucket, UTC."
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages whose first click fell in the bucket."
+          },
+          "opens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages whose first open fell in the bucket. A click counts as an open."
+          }
+        }
+      },
       "UpdateCampaign": {
         "type": "object",
         "description": "A key left out is left alone; `null` clears a nullable one.",
@@ -12000,6 +12709,53 @@
               "type": "string"
             },
             "description": "Up to five non-blank values from the first 100 rows, as a spreadsheet shows them."
+          }
+        }
+      },
+      "VariantReport": {
+        "type": "object",
+        "required": [
+          "variant",
+          "sent",
+          "unique_opens",
+          "unique_clicks",
+          "total_opens"
+        ],
+        "properties": {
+          "click_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "open_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_opens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unique_clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unique_opens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "variant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0-based."
           }
         }
       },

@@ -183,6 +183,18 @@ const campaignRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/campaign-detail")),
 });
 
+const reportTabs = ["overview", "opens", "links", "bounces", "unsubscribes", "domains"] as const;
+
+// The tab is in the URL, so one can be linked; an unknown value opens the overview.
+const campaignReportRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "campaigns/$campaignId/report",
+  validateSearch: (search: Record<string, unknown>): { tab: (typeof reportTabs)[number] } => ({
+    tab: pick(search["tab"], reportTabs) ?? "overview",
+  }),
+  component: lazyRouteComponent(() => import("./routes/campaign-report")),
+});
+
 const brandKitRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "brand-kit",
@@ -244,6 +256,7 @@ export const router = createRouter({
       templateRoute,
       campaignsRoute,
       campaignRoute,
+      campaignReportRoute,
       brandKitRoute,
       membersRoute,
       apiKeysRoute,

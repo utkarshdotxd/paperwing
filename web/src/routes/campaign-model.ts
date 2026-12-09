@@ -37,6 +37,11 @@ export type CampaignSummary = Present<S["CampaignSummary"]>;
 /** The campaign report: counts, and the clicks of every tracked link (0-based `variant` and `link`). */
 export type Report = Present<S["CampaignReport"]>;
 export type LinkReport = Present<S["LinkReport"]>;
+export type VariantReport = Present<S["VariantReport"]>;
+export type Timeline = Present<S["ReportTimeline"]>;
+export type ReportRecipient = Present<S["ReportRecipient"]>;
+export type ReportDomains = Present<S["ReportDomains"]>;
+export type RecipientKind = "opened" | "clicked" | "bounced" | "unsubscribed";
 
 export type EditableFields = Pick<
   Campaign,
@@ -245,3 +250,33 @@ export function estimateText(e: Estimate): string {
   const n = `${e.count.toLocaleString("en-GB")} ${e.count === 1 ? "recipient" : "recipients"}`;
   return e.exact ? n : `About ${n}`;
 }
+
+/** A rate as a percentage with at most one decimal; `null` (nothing to divide by) is a dash, never "0%". */
+export function percent(rate: number | null): string {
+  if (rate === null) return "—";
+  return `${Number((rate * 100).toFixed(1))}%`;
+}
+
+/** An instant range for the report's chart and lists, as RFC 3339 UTC; `null` is an open end. */
+export type Range = { from: string | null; to: string | null };
+
+export const ALL_TIME: Range = { from: null, to: null };
+
+/** The presets of the range control, in order. `Custom` is not one: the form fills its own range. */
+export const rangePresets: { label: string; range: (now: Date) => Range }[] = [
+  { label: "All time", range: () => ALL_TIME },
+  ...(
+    [
+      ["Last 24 hours", 24],
+      ["Last 7 days", 24 * 7],
+      ["Last 30 days", 24 * 30],
+    ] as const
+  ).map(([label, hours]) => ({
+    label,
+    range: (now: Date): Range => ({
+      from: new Date(now.getTime() - hours * 3_600_000).toISOString(),
+      // Open ended: the server's "now" is each read's, so a Refresh sees what happened since.
+      to: null,
+    }),
+  })),
+];

@@ -142,6 +142,16 @@ test("progress_shows_no_report_before_launch", async ({ page, app }) => {
   await expect(page.getByRole("region", { name: "Report", exact: true })).toBeVisible();
 });
 
+test("the_progress_view_links_to_the_report_once_launched", async ({ page, app }) => {
+  const sent = live({ launched_at: "2027-03-01T09:30:00Z" });
+  await open(page, app, source(sent), sent);
+  // The headline figures are on this screen, not only behind the link.
+  await expect(page.getByRole("region", { name: "Report", exact: true })).toContainText("Opened 0 (—)");
+  await page.getByRole("link", { name: "Open the full report" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/acme/campaigns/${sent.id}/report\\?tab=overview$`));
+  await expect(page.getByRole("heading", { name: /^Report:/ })).toBeVisible();
+});
+
 test("a_pause_or_failure_reason_is_shown_word_for_word", async ({ page, app }) => {
   const why = "The relay refused the connection: 421 too many connections, so sending paused itself.";
   const paused = live({ state: "paused", pause_reason: why });
@@ -180,7 +190,7 @@ test("a_winner_pick_posts_the_variant_index_and_the_picker_goes_away", async ({ 
   const c = live({ variants: VARIANTS, ab_test_percent: 20, awaiting_winner: true, state: "paused" });
   await open(page, app, source(c), c);
   const picker = page.getByRole("region", { name: "Pick the winner", exact: true });
-  await expect(picker).toContainText("Each variant's link clicks are in the report below.");
+  await expect(picker).toContainText("Each variant's opens and clicks are in the report below.");
   await expect(picker).toContainText("Variant 1: Spring is here");
   await expect(picker).toContainText("Variant 2: Spring has sprung");
 
@@ -201,7 +211,7 @@ test("progress_winner_picker_points_at_the_report", async ({ page, app }) => {
   });
   await open(page, app, source(c), c);
   const picker = page.getByRole("region", { name: "Pick the winner", exact: true });
-  await expect(picker).toContainText("Each variant's link clicks are in the report below.");
+  await expect(picker).toContainText("Each variant's opens and clicks are in the report below.");
   await expect(page.getByText("No engagement data")).toHaveCount(0);
   // "Below" is true: the report follows the picker on the page.
   const [pickerBox, reportBox] = await Promise.all([
@@ -222,7 +232,7 @@ test("only_an_admin_picks_and_only_while_a_winner_is_awaited", async ({ page, ap
   const done = live({ variants: VARIANTS, ab_test_percent: 20, awaiting_winner: false, state: "paused" });
   await open(page, app, source(done), done, "admin");
   await expect(page.getByText("Progress", { exact: true })).toBeVisible();
-  await expect(page.getByText("link clicks are in the report below")).toHaveCount(0);
+  await expect(page.getByText("opens and clicks are in the report below")).toHaveCount(0);
   await expect(button(page, "Pick variant 1")).toHaveCount(0);
 });
 

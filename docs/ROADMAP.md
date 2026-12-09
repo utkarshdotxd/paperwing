@@ -19,7 +19,8 @@ something usable that is merged to `main`.
 | **M2b** Templates and editor | Block editor, hand-written MJML/HTML, brand kits, safe personalisation (merge tags escaped for where they land), preview with lint and link checks | **Done** 26 Nov |
 | **M2c** Campaigns and send pipeline | Campaigns with audiences, scheduling across time zones, test sends, A/B splits, the send pipeline with pause/resume/cancel and progress, and one-click unsubscribe | **Done** 26 Nov |
 | **M2d** Tracking (launch cut) | Open and click tracking, send-time hard bounces into suppression, a campaign report, and a local run package | **Done** 27 Nov. Tracking switches and custom tracking domains move to a later slice. |
-| **M3** Feedback loop | Bounces and complaints the relay reports after the send, automatic pause on bad signals, bot filtering, analytics, automatic A/B winner | Estimate mid December |
+| **Report v2** Campaign results | Rates and total opens, opens over time, who opened, clicked, bounced or unsubscribed (with a CSV for admins), clicks per link, recipient domains, and opens, clicks and unsubscribes on the campaign list | **Done** 9 Dec |
+| **M3** Feedback loop | Bounces and complaints the relay reports after the send, automatic pause on bad signals, bot filtering, device and location analytics, running totals, automatic A/B winner | Estimate mid December |
 | **M4** Automation | Flow builder, automation engine, triggers and steps, versioning | Estimate late December. This is the largest milestone. |
 | **M5** Platform | Complete API, bulk endpoints, transactional sends, outgoing webhooks | Estimate early January |
 | **M6** Migration | Interspire and listmonk importers. Our first brand moves over. | Estimate early-to-mid January |

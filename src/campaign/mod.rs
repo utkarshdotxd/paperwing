@@ -291,6 +291,15 @@ pub struct CampaignSummary {
     pub state: State,
     pub send_at: Option<DateTime<Utc>>,
     pub counts: CampaignCounts,
+    /// Messages opened at least once. Zero before a launch.
+    pub unique_opens: i64,
+    /// Messages with at least one click.
+    pub unique_clicks: i64,
+    /// Contacts who unsubscribed through this campaign's messages.
+    pub unsubscribed: i64,
+    /// Fractions of `counts.sent`; `None` when nothing was sent.
+    pub open_rate: Option<f64>,
+    pub click_rate: Option<f64>,
     pub updated_at: DateTime<Utc>,
 }
 

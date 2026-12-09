@@ -158,3 +158,26 @@ test("a_long_list_loads_more_on_request", async ({ page, app }) => {
   await expect(page.getByRole("link", { name: /^Campaign / })).toHaveCount(51);
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 });
+
+test("the_list_shows_opens_clicks_unsubscribes_bounces_and_rates", async ({ page, app }) => {
+  const sent = blankCampaign(ACME, { name: "Spring sale", state: "sent", counts: { ...counts(40, 50), bounced: 3 } });
+  const report = {
+    sent: 40, failed: 0, bounced: 3, unique_opens: 20, unique_clicks: 10, unsubscribed: 2, total_opens: 31,
+    open_rate: 0.5, click_rate: 0.25, click_to_open_rate: 0.5, launched_at: null, finished_at: null, variants: [], links: [],
+  };
+  await open(page, app, { campaigns: [sent], reports: { [sent.id]: report } });
+  const cells = page.getByRole("row", { name: /Spring sale/ }).getByRole("cell");
+  await expect(cells.nth(4)).toHaveText("20");
+  await expect(cells.nth(5)).toHaveText("10");
+  await expect(cells.nth(6)).toHaveText("2");
+  await expect(cells.nth(7)).toHaveText("3");
+  await expect(cells.nth(8)).toHaveText("50%");
+  await expect(cells.nth(9)).toHaveText("25%");
+});
+
+test("a_draft_shows_dashes_for_rates", async ({ page, app }) => {
+  await open(page, app, { campaigns: [blankCampaign(ACME, { name: "Next idea" })] });
+  const cells = page.getByRole("row", { name: /Next idea/ }).getByRole("cell");
+  await expect(cells.nth(8)).toHaveText("—");
+  await expect(cells.nth(9)).toHaveText("—");
+});
