@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -31,6 +32,36 @@ pub struct CampaignReport {
     /// Every link in every variant's frozen table, ordered by `(variant, link)`; empty before a
     /// launch.
     pub links: Vec<LinkReport>,
+    /// Opens, repeats included. A message that was only clicked counts one.
+    pub total_opens: i64,
+    /// Fractions of `sent`, in `[0, 1]`; `None` when nothing was sent.
+    pub open_rate: Option<f64>,
+    pub click_rate: Option<f64>,
+    /// `unique_clicks` over `unique_opens`; `None` when nobody opened.
+    pub click_to_open_rate: Option<f64>,
+    pub launched_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+    /// One row per variant that has messages, ordered by `variant`.
+    pub variants: Vec<VariantReport>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VariantReport {
+    /// 0-based.
+    pub variant: i16,
+    pub sent: i64,
+    pub unique_opens: i64,
+    pub unique_clicks: i64,
+    pub total_opens: i64,
+    pub open_rate: Option<f64>,
+    pub click_rate: Option<f64>,
+}
+
+/// `n` over `d` as a fraction, or `None` when there is nothing to divide by. Capped at 1: the
+/// counters it divides are read at slightly different moments, and a rate above 100% is worse
+/// than a rate that is briefly rounded down.
+pub fn rate(n: i64, d: i64) -> Option<f64> {
+    (d > 0).then(|| (n as f64 / d as f64).min(1.0))
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -47,15 +78,38 @@ pub struct LinkReport {
 }
 
 pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
-    let (unique_opens, unique_clicks): (i64, i64) = sqlx::query_as(
-        "select count(*) filter (where opened_at is not null),
-                count(*) filter (where clicked_at is not null)
-         from messages where workspace_id = $1 and campaign_id = $2",
+    // One grouped read: the campaign's figures are the sums of the variants', so the two cannot
+    // disagree. `greatest(opens, 1)` because a click sets `opened_at` and leaves `opens` at 0.
+    let per_variant: Vec<(i16, i64, i64, i64, i64)> = sqlx::query_as(
+        "select variant,
+                count(*) filter (where status = 'sent'),
+                count(*) filter (where opened_at is not null),
+                count(*) filter (where clicked_at is not null),
+                coalesce(sum(greatest(opens, 1)) filter (where opened_at is not null), 0)::bigint
+         from messages where workspace_id = $1 and campaign_id = $2
+         group by variant order by variant",
     )
     .bind(c.workspace_id)
     .bind(c.id)
-    .fetch_one(db)
+    .fetch_all(db)
     .await?;
+    let variants: Vec<VariantReport> = per_variant
+        .into_iter()
+        .map(
+            |(variant, sent, unique_opens, unique_clicks, total_opens)| VariantReport {
+                variant,
+                sent,
+                unique_opens,
+                unique_clicks,
+                total_opens,
+                open_rate: rate(unique_opens, sent),
+                click_rate: rate(unique_clicks, sent),
+            },
+        )
+        .collect();
+    let unique_opens: i64 = variants.iter().map(|v| v.unique_opens).sum();
+    let unique_clicks: i64 = variants.iter().map(|v| v.unique_clicks).sum();
+    let total_opens: i64 = variants.iter().map(|v| v.total_opens).sum();
 
     let clicked: Vec<(i16, i32, i64, i64)> = sqlx::query_as(
         "select variant, link, sum(clicks)::bigint, count(*)
@@ -114,5 +168,12 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
         unique_clicks,
         unsubscribed,
         links,
+        total_opens,
+        open_rate: rate(unique_opens, c.sent),
+        click_rate: rate(unique_clicks, c.sent),
+        click_to_open_rate: rate(unique_clicks, unique_opens),
+        launched_at: c.launched_at,
+        finished_at: c.finished_at,
+        variants,
     })
 }

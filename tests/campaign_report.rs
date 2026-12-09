@@ -141,7 +141,9 @@ async fn a_draft_reports_zeros_and_no_links(pool: PgPool) {
     let t = tenant(&pool, "a").await;
     let c = campaign(&pool, t.ws, None).await;
     let zeros = json!({"sent": 0, "failed": 0, "bounced": 0, "unique_opens": 0,
-                       "unique_clicks": 0, "unsubscribed": 0, "links": []});
+                       "unique_clicks": 0, "unsubscribed": 0, "links": [], "total_opens": 0,
+                       "open_rate": null, "click_rate": null, "click_to_open_rate": null,
+                       "launched_at": null, "finished_at": null, "variants": []});
     assert_eq!(report(&t, c).await, zeros);
     // A frozen column that no longer parses is an empty list, not a 500.
     sqlx::query("update campaigns set frozen = '{\"nope\": 1}' where id = $1")
@@ -296,4 +298,144 @@ async fn rows_carrying_another_workspace_are_not_counted(pool: PgPool) {
     assert_eq!(r["unsubscribed"], 0);
     assert_eq!(r["links"][0]["clicks"], 0);
     assert_eq!(r["links"][0]["unique_clicks"], 0);
+}
+
+/// Like `message`, in a variant and a status.
+async fn message_in(
+    pool: &PgPool,
+    ws: Uuid,
+    c: Uuid,
+    variant: i16,
+    status: &str,
+    opens: i32,
+    clicks: i32,
+) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "insert into messages (id, workspace_id, campaign_id, contact_id, variant, status, opens,
+                               clicks, opened_at, clicked_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8,
+                 case when $7 > 0 or $8 > 0 then now() end, case when $8 > 0 then now() end)",
+    )
+    .bind(id)
+    .bind(ws)
+    .bind(c)
+    .bind(Uuid::now_v7())
+    .bind(variant)
+    .bind(status)
+    .bind(opens)
+    .bind(clicks)
+    .execute(pool)
+    .await
+    .expect("message");
+    id
+}
+
+async fn set_sent(pool: &PgPool, c: Uuid, sent: i64) {
+    sqlx::query("update campaigns set sent = $2 where id = $1")
+        .bind(c)
+        .bind(sent)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn a_click_only_message_counts_one_open(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws, Some(&[&["https://a.test/"]])).await;
+    message_in(&pool, t.ws, c, 0, "sent", 2, 1).await; // opened twice, clicked
+    message_in(&pool, t.ws, c, 0, "sent", 0, 1).await; // clicked only
+    message_in(&pool, t.ws, c, 0, "sent", 3, 0).await; // opened three times
+    message_in(&pool, t.ws, c, 0, "sent", 0, 0).await; // untouched
+    let r = report(&t, c).await;
+    assert_eq!(r["unique_opens"], 3);
+    assert_eq!(r["total_opens"], 2 + 1 + 3);
+    assert_eq!(r["unique_clicks"], 2);
+    assert!(r["total_opens"].as_i64() >= r["unique_opens"].as_i64());
+    assert!(r["unique_opens"].as_i64() >= r["unique_clicks"].as_i64());
+}
+
+#[sqlx::test]
+async fn variants_sum_to_the_campaign(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(
+        &pool,
+        t.ws,
+        Some(&[&["https://a.test/"], &["https://b.test/"]]),
+    )
+    .await;
+    message_in(&pool, t.ws, c, 0, "sent", 1, 1).await;
+    message_in(&pool, t.ws, c, 0, "sent", 0, 0).await;
+    message_in(&pool, t.ws, c, 1, "sent", 2, 0).await;
+    message_in(&pool, t.ws, c, 1, "sent", 0, 0).await;
+    message_in(&pool, t.ws, c, 1, "failed", 0, 0).await;
+    set_sent(&pool, c, 4).await;
+    let r = report(&t, c).await;
+    let v = r["variants"].as_array().unwrap();
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0]["variant"], 0);
+    assert_eq!(v[1]["variant"], 1);
+    for key in ["sent", "unique_opens", "unique_clicks", "total_opens"] {
+        let sum: i64 = v.iter().map(|x| x[key].as_i64().unwrap()).sum();
+        let whole = if key == "sent" {
+            r["sent"].as_i64().unwrap()
+        } else {
+            r[key].as_i64().unwrap()
+        };
+        assert_eq!(sum, whole, "{key}");
+    }
+    assert_eq!(v[1]["sent"], 2);
+    assert_eq!(v[1]["open_rate"], 0.5);
+}
+
+#[sqlx::test]
+async fn rates_are_fractions_of_sent(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws, Some(&[&["https://a.test/"]])).await;
+    message_in(&pool, t.ws, c, 0, "sent", 1, 1).await;
+    message_in(&pool, t.ws, c, 0, "sent", 1, 0).await;
+    message_in(&pool, t.ws, c, 0, "sent", 0, 0).await;
+    message_in(&pool, t.ws, c, 0, "sent", 0, 0).await;
+    set_sent(&pool, c, 4).await;
+    let r = report(&t, c).await;
+    assert_eq!(r["open_rate"], 0.5);
+    assert_eq!(r["click_rate"], 0.25);
+    assert_eq!(r["click_to_open_rate"], 0.5);
+}
+
+#[sqlx::test]
+async fn an_unsent_campaign_has_no_rates(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws, None).await;
+    let r = report(&t, c).await;
+    assert!(r["open_rate"].is_null());
+    assert!(r["click_rate"].is_null());
+    assert!(r["click_to_open_rate"].is_null());
+    assert_eq!(r["variants"], json!([]));
+    assert_eq!(r["total_opens"], 0);
+}
+
+#[sqlx::test]
+async fn a_rate_never_exceeds_one(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws, Some(&[&["https://a.test/"]])).await;
+    message_in(&pool, t.ws, c, 0, "sent", 1, 0).await;
+    message_in(&pool, t.ws, c, 0, "sent", 1, 0).await;
+    set_sent(&pool, c, 1).await;
+    assert_eq!(report(&t, c).await["open_rate"], 1.0);
+}
+
+#[sqlx::test]
+async fn the_launch_and_finish_times_are_reported(pool: PgPool) {
+    let t = tenant(&pool, "a").await;
+    let c = campaign(&pool, t.ws, Some(&[&["https://a.test/"]])).await;
+    assert!(report(&t, c).await["launched_at"].is_null());
+    sqlx::query("update campaigns set launched_at = now(), finished_at = now() where id = $1")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = report(&t, c).await;
+    assert!(r["launched_at"].is_string() && r["finished_at"].is_string());
 }
