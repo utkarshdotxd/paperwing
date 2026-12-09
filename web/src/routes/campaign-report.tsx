@@ -94,11 +94,14 @@ export default function CampaignReportPage() {
                 <p className="mt-4 text-fg-muted">Loading the report…</p>
               ) : (
                 <>
+                  {/* Always mounted, so its choice survives a visit to Overview or Domains. */}
+                  <div hidden={active === "overview" || active === "domains"}>
+                    <RangeControl value={range} onChange={setRange} now={now} />
+                  </div>
                   {active === "overview" ? <Overview report={r} /> : null}
                   {active === "domains" ? <Domains ws={ws} id={campaignId} source={source} /> : null}
                   {active !== "overview" && active !== "domains" ? (
                     <>
-                      <RangeControl value={range} onChange={setRange} now={now} />
                       {active === "opens" ? (
                         <Opens ws={ws} id={campaignId} report={r} range={range} source={source} canExport={canExport} />
                       ) : null}

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "../button";
 import { ConfirmDialog } from "../confirm-dialog";
 import type { Role } from "../../lib/roles";
-import { type Campaign, actionsFor, awaitingWinner } from "../../routes/campaign-model";
+import { type Campaign, actionsFor, awaitingWinner, percent } from "../../routes/campaign-model";
 import type { CampaignSource, Res } from "../../routes/campaign-source";
 import { StateBadge, campaignProblem, campaignsKey, showInstant } from "../../routes/campaigns";
+import { VariantTable } from "../campaign-report/overview";
 import { Preview } from "./preview";
 import { Problem, Section } from "./section";
 import { TestSend } from "./test-send";
@@ -186,7 +187,7 @@ export function CampaignProgress({
       {/* Below the picker and the verbs, so the picker's "report below" is true. */}
       {c.launched_at !== null ? (
         <Section title="Report">
-          <p className="mt-4">Opens, clicks, bounces, unsubscribes and recipient domains, with the lists behind each.</p>
+          <ReportSummary ws={ws} id={c.id} source={source} slug={slug} />
           <p className="mt-4">
             <Link
               to="/w/$slug/campaigns/$campaignId/report"
@@ -209,6 +210,31 @@ export function CampaignProgress({
       <Section title="Preview">
         <Preview ws={ws} id={c.id} variantCount={c.variants.length} savedAt={c.updated_at} />
       </Section>
+    </>
+  );
+}
+
+/** The headline figures and, for a split test, each variant's, so a winner can be picked from this screen. */
+function ReportSummary({ ws, id, source, slug }: { ws: string; id: string; source: CampaignSource; slug: string }) {
+  const q = useQuery({
+    queryKey: [...campaignsKey(ws), id, "report"],
+    queryFn: async () => {
+      const r = await source.report(ws, id);
+      if (!r.ok) throw r.error;
+      return r.data;
+    },
+    retry: false,
+  });
+  if (q.isPending) return <p className="mt-4 text-fg-muted">Loading the report…</p>;
+  if (q.isError) return <Problem error={q.error} slug={slug} templates={[]} />;
+  const r = q.data;
+  return (
+    <>
+      <p className="mt-4 tabular-nums">
+        Opened {r.unique_opens} ({percent(r.open_rate)}), clicked {r.unique_clicks} ({percent(r.click_rate)}), unsubscribed{" "}
+        {r.unsubscribed}, as of when this screen was opened.
+      </p>
+      <VariantTable variants={r.variants} />
     </>
   );
 }

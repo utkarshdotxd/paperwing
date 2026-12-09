@@ -11,7 +11,8 @@ import { BarChart } from "./chart";
 import { RecipientList } from "./recipients";
 
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
-const hour = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+// Hours are the viewer's own clock; a day is a UTC day, as the server buckets it.
+const hour = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /** Totals (all time), the first opens and first clicks over time, and who opened. */
 export function Opens({
@@ -62,7 +63,7 @@ export function Opens({
         <ErrorState title="The chart could not be loaded." onRetry={() => void t.refetch()}>
           {t.error.message}
         </ErrorState>
-      ) : t.data.buckets.length === 0 ? (
+      ) : t.data.buckets.every((b) => b.opens === 0 && b.clicks === 0) ? (
         <p className="mt-4">Nothing to chart yet: no opens or clicks have been recorded.</p>
       ) : (
         <BarChart

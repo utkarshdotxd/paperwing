@@ -275,7 +275,8 @@ export const rangePresets: { label: string; range: (now: Date) => Range }[] = [
     label,
     range: (now: Date): Range => ({
       from: new Date(now.getTime() - hours * 3_600_000).toISOString(),
-      to: now.toISOString(),
+      // Open ended: the server's "now" is each read's, so a Refresh sees what happened since.
+      to: null,
     }),
   })),
 ];

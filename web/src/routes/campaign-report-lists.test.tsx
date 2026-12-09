@@ -186,3 +186,25 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
     }
   }
 });
+
+test("a_launched_campaign_with_all_zero_buckets_says_there_is_nothing_to_chart", async ({ page, app }) => {
+  const c = launched();
+  await openReport(
+    page,
+    app,
+    { reports: { [c.id]: REPORT }, timelines: { [c.id]: { bucket: "day", buckets: [day(1, 0, 0), day(2, 0, 0)] } } },
+    c,
+    "opens",
+  );
+  await expect(page.getByText("Nothing to chart yet")).toBeVisible();
+  await expect(page.getByRole("img", { name: "First opens and first clicks" })).toHaveCount(0);
+});
+
+test("the_range_choice_survives_a_visit_to_another_tab", async ({ page, app }) => {
+  const c = launched();
+  await openReport(page, app, { reports: { [c.id]: REPORT } }, c, "opens");
+  await page.getByRole("button", { name: "Last 7 days" }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Opens", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Last 7 days" })).toHaveAttribute("aria-pressed", "true");
+});

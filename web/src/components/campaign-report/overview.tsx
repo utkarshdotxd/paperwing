@@ -34,7 +34,15 @@ export function Overview({ report: r }: { report: Report }) {
       <p className="mt-2 text-fg-muted">
         Opens are approximate: some mail apps load every image, others load none. Rates are of the emails sent.
       </p>
-      {r.variants.length > 1 ? (
+      <VariantTable variants={r.variants} />
+    </>
+  );
+}
+
+/** One row per variant; nothing for a campaign with a single one. */
+export function VariantTable({ variants }: { variants: Report["variants"] }) {
+  if (variants.length < 2) return null;
+  return (
         <div className="mt-4">
           <TableScroller label="Variants table">
             <table className="w-full text-left">
@@ -49,7 +57,7 @@ export function Overview({ report: r }: { report: Report }) {
                 </tr>
               </thead>
               <tbody>
-                {r.variants.map((v) => (
+                {variants.map((v) => (
                   <tr key={v.variant} className="border-t border-border">
                     <th scope="row" className="py-1 pe-4 font-normal tabular-nums">
                       {v.variant + 1}
@@ -65,7 +73,5 @@ export function Overview({ report: r }: { report: Report }) {
             </table>
           </TableScroller>
         </div>
-      ) : null}
-    </>
   );
 }

@@ -145,6 +145,8 @@ test("progress_shows_no_report_before_launch", async ({ page, app }) => {
 test("the_progress_view_links_to_the_report_once_launched", async ({ page, app }) => {
   const sent = live({ launched_at: "2027-03-01T09:30:00Z" });
   await open(page, app, source(sent), sent);
+  // The headline figures are on this screen, not only behind the link.
+  await expect(page.getByRole("region", { name: "Report", exact: true })).toContainText("Opened 0 (—)");
   await page.getByRole("link", { name: "Open the full report" }).click();
   await expect(page).toHaveURL(new RegExp(`/w/acme/campaigns/${sent.id}/report\\?tab=overview$`));
   await expect(page.getByRole("heading", { name: /^Report:/ })).toBeVisible();

@@ -30,7 +30,7 @@ export function BarChart({
   return (
     <figure className="mt-4">
       <figcaption className="font-medium">
-        {title} <span className="font-normal text-fg-muted">({unit === "day" ? "UTC days" : "UTC hours"})</span>
+        {title} <span className="font-normal text-fg-muted">({unit === "day" ? "UTC days" : "your local time"})</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} className="mt-2 h-auto w-full rounded-sm bg-sunken">
         {labels.map((_, i) =>
