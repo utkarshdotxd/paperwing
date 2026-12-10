@@ -24,6 +24,7 @@ use crate::{
     workspaces::validate_timezone,
 };
 
+pub mod batch;
 pub mod export;
 pub mod import;
 pub mod routes;
@@ -210,13 +211,19 @@ pub async fn check(
     workspace_id: Uuid,
     new: NewContact,
 ) -> ApiResult<Checked> {
+    let defs = definitions_for(&mut *db, workspace_id).await?;
+    check_with(&defs, new)
+}
+
+/// [`check`] with the workspace's field definitions already loaded, for a caller that checks many
+/// contacts (`batch`) and should not read them once each.
+pub fn check_with(defs: &[Definition], new: NewContact) -> ApiResult<Checked> {
     let email = normalize_email(&new.email);
     let first = validate_name("first_name", new.first_name.as_deref().unwrap_or(""));
     let last = validate_name("last_name", new.last_name.as_deref().unwrap_or(""));
     let tz = new.timezone.as_deref().map(validate_timezone).transpose();
-    let defs = definitions_for(&mut *db, workspace_id).await?;
     let empty = Value::Object(Map::new());
-    let attrs = validate_attributes(&defs, new.attributes.as_ref().unwrap_or(&empty));
+    let attrs = validate_attributes(defs, new.attributes.as_ref().unwrap_or(&empty));
     let (Ok(email), Ok(first), Ok(last), Ok(tz), Ok(attrs)) = (&email, &first, &last, &tz, &attrs)
     else {
         let mut errors: Vec<FieldError> = [email.err(), first.err(), last.err(), tz.err()]

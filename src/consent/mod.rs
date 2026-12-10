@@ -80,6 +80,7 @@ pub async fn record(
     source: Source,
     cx: &Context,
 ) -> ApiResult<()> {
+    let unsubscribed = action == Action::Unsubscribed;
     sqlx::query!(
         "insert into consent_log (id, workspace_id, contact_id, list_id, action, source, \
          source_ref, ip, user_agent, token_jti) \
@@ -95,9 +96,19 @@ pub async fn record(
         cx.user_agent,
         cx.token_jti,
     )
-    .execute(tx)
+    .execute(&mut *tx)
     .await
     .map_err(scrub)?;
+    if unsubscribed {
+        // In the same transaction, so a rolled-back unsubscribe tells nobody.
+        crate::webhooks::emit(
+            &mut *tx,
+            workspace_id,
+            "contact.unsubscribed",
+            serde_json::json!({ "contact_id": contact_id, "list_id": list_id }),
+        )
+        .await?;
+    }
     Ok(())
 }
 

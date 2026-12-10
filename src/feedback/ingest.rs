@@ -249,6 +249,26 @@ async fn apply(
     if let Some(h) = &hit {
         write_message(db, source.workspace_id, h, e).await?;
     }
+    if matches!(e.kind, EventKind::Bounce | EventKind::Complaint) {
+        let kind = if e.kind == EventKind::Bounce {
+            "message.bounced"
+        } else {
+            "message.complained"
+        };
+        crate::webhooks::emit(
+            &mut *db,
+            source.workspace_id,
+            kind,
+            serde_json::json!({
+                "class": e.class.map(Class::as_str),
+                "contact_id": hit.as_ref().map(|h| h.contact_id),
+                "campaign_id": hit.as_ref().map(|h| h.campaign_id),
+                "message_id": hit.as_ref().map(|h| h.message_id),
+                "occurred_at": e.occurred_at,
+            }),
+        )
+        .await?;
+    }
     sqlx::query(
         "update feedback_events set applied = $2, message_id = $3, campaign_id = $4 where id = $1",
     )

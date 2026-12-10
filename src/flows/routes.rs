@@ -180,7 +180,7 @@ pub struct Published {
     pub flow: Flow,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EventInput {
     /// Lower case letters, digits, `_`, `.` and `-`; up to 64. A flow whose trigger is this name
@@ -296,14 +296,14 @@ fn name_error(name: &str) -> Option<FieldError> {
         .then(|| FieldError::new("name", "must be 1 to 120 characters"))
 }
 
-fn event_name_ok(n: &str) -> bool {
+pub(crate) fn event_name_ok(n: &str) -> bool {
     (1..=64).contains(&n.len())
         && n.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
         && n.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c))
 }
 
-const EVENT_NAME_RULE: &str = "an event name is lower case letters, digits, _ . and -, up to 64";
+pub(crate) const EVENT_NAME_RULE: &str = "an event name is lower case letters, digits, _ . and -, up to 64";
 
 fn taken(e: sqlx::Error) -> ApiError {
     match &e {

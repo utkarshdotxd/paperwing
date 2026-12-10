@@ -35,6 +35,7 @@ pub fn test_config(database_url: &str) -> Config {
         worker_concurrency: 4,
         worker_campaign_concurrency: 32,
         smtp_connect_map: Default::default(),
+        webhook_allow_private: true,
     }
 }
 

@@ -6,6 +6,7 @@ use crate::{app::AppState, error::ApiError};
 
 pub mod csrf;
 mod health;
+pub mod idempotency;
 pub mod rate_limit;
 pub mod request_meta;
 pub mod security_headers;
@@ -19,6 +20,8 @@ pub fn routes() -> Router<AppState> {
         .merge(crate::workspaces::routes())
         .merge(crate::custom_fields::routes::routes())
         .merge(crate::contacts::routes::routes())
+        .merge(crate::contacts::batch::routes())
+        .merge(crate::webhooks::routes::routes())
         .merge(crate::contacts::import::routes::routes())
         .merge(crate::lists::routes::routes())
         .merge(crate::forms::routes::routes())
