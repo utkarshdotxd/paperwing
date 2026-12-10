@@ -591,7 +591,8 @@ pub async fn list_campaigns(
     let rows = sqlx::query_as::<_, SummaryRow>(
         "select id, name, state, send_at, total, sent, failed, bounced, unknown, skipped, \
          updated_at \
-         from campaigns where workspace_id = $1 and ($2::uuid is null or id < $2) \
+         from campaigns where workspace_id = $1 and flow_id is null \
+         and ($2::uuid is null or id < $2) \
          order by id desc limit $3",
     )
     .bind(workspace_id)

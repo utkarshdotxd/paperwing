@@ -81,6 +81,13 @@ pub mod actions {
     pub const FEEDBACK_SOURCE_DELETED: &str = "feedback_source.deleted";
     pub const FEEDBACK_SOURCE_CREDENTIALS_REPLACED: &str = "feedback_source.credentials_replaced";
     pub const SAFETY_UPDATED: &str = "safety.updated";
+    pub const FLOW_CREATED: &str = "flow.created";
+    pub const FLOW_UPDATED: &str = "flow.updated";
+    pub const FLOW_DELETED: &str = "flow.deleted";
+    pub const FLOW_PUBLISHED: &str = "flow.published";
+    pub const FLOW_PAUSED: &str = "flow.paused";
+    pub const FLOW_RESUMED: &str = "flow.resumed";
+    pub const FLOW_ARCHIVED: &str = "flow.archived";
     // Metadata names the domain and, on an update, which fields were sent. Never the DKIM key.
     pub const SENDING_DOMAIN_CREATED: &str = "sending_domain.created";
     pub const SENDING_DOMAIN_UPDATED: &str = "sending_domain.updated";
