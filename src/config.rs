@@ -66,6 +66,10 @@ pub struct Config {
     /// Where to dial a relay when that is not its own address (`PAPERWING_SMTP_CONNECT_MAP`,
     /// `smtp_connect_map` in a config file). Empty by default: every relay is dialled directly.
     pub smtp_connect_map: ConnectMap,
+    /// Whether an outgoing webhook may be delivered to a private, loopback or link-local address
+    /// (`PAPERWING_WEBHOOK_ALLOW_PRIVATE`). Off by default, which is the SSRF protection of spec §8;
+    /// a self-hoster who posts to a service on their own network turns it on.
+    pub webhook_allow_private: bool,
 }
 
 /// Hand-written so the database URL (it carries the password) never reaches logs.
@@ -86,6 +90,7 @@ impl fmt::Debug for Config {
             worker_concurrency,
             worker_campaign_concurrency,
             smtp_connect_map,
+            webhook_allow_private,
         } = self;
         f.debug_struct("Config")
             .field("database_url", &"***")
@@ -104,6 +109,7 @@ impl fmt::Debug for Config {
             .field("worker_campaign_concurrency", worker_campaign_concurrency)
             // Addresses of forwarders, not credentials.
             .field("smtp_connect_map", smtp_connect_map)
+            .field("webhook_allow_private", webhook_allow_private)
             .finish()
     }
 }
@@ -170,6 +176,8 @@ struct Raw {
     #[serde(default = "default_worker_campaign_concurrency")]
     worker_campaign_concurrency: usize,
     smtp_connect_map: Option<String>,
+    #[serde(default)]
+    webhook_allow_private: bool,
 }
 
 fn default_listen() -> SocketAddr {
@@ -277,6 +285,7 @@ impl Config {
             worker_concurrency: raw.worker_concurrency,
             worker_campaign_concurrency: raw.worker_campaign_concurrency,
             smtp_connect_map,
+            webhook_allow_private: raw.webhook_allow_private,
         })
     }
 }

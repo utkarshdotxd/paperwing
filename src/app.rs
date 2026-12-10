@@ -17,10 +17,12 @@ use crate::{
     error::ApiError,
     http,
     http::csrf,
+    http::idempotency,
+    http::rate_limit,
     http::rate_limit::{
-        DNS_CHECK_PER_MINUTE, EXPORT_PER_MINUTE, IMPORT_PER_MINUTE, PREVIEW_PER_MINUTE,
-        PUBLIC_PER_MINUTE, RateLimiter, SELECTION_PER_MINUTE, SUBMIT_PER_MINUTE,
-        TEMPLATE_PREVIEW_PER_MINUTE, TEST_SEND_PER_MINUTE, TRACK_PER_MINUTE,
+        API_PER_MINUTE, DNS_CHECK_PER_MINUTE, EXPORT_PER_MINUTE, IMPORT_PER_MINUTE,
+        PREVIEW_PER_MINUTE, PUBLIC_PER_MINUTE, RateLimiter, SELECTION_PER_MINUTE,
+        SUBMIT_PER_MINUTE, TEMPLATE_PREVIEW_PER_MINUTE, TEST_SEND_PER_MINUTE, TRACK_PER_MINUTE,
     },
     http::security_headers::security_headers,
     public::unsubscribe::MAX_CONCURRENT_ONE_CLICKS,
@@ -82,6 +84,8 @@ pub struct AppState {
     pub check_limit: Arc<RateLimiter>,
     /// Per-workspace cap on `POST /campaigns/{id}/test`. See `http::rate_limit::TEST_SEND_PER_MINUTE`.
     pub test_send_limit: Arc<RateLimiter>,
+    /// Per API key. See `http::rate_limit::API_PER_MINUTE`.
+    pub api_limit: Arc<RateLimiter>,
     /// The DNS checker's resolver, built once: it owns the sockets and the nameserver state, and a
     /// request that built its own would throw both away. See `sending_domains::dns`.
     pub resolver: Arc<dns::Resolver>,
@@ -108,6 +112,7 @@ impl AppState {
             one_click_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_ONE_CLICKS)),
             check_limit: Arc::new(RateLimiter::per_minute(DNS_CHECK_PER_MINUTE)),
             test_send_limit: Arc::new(RateLimiter::per_minute(TEST_SEND_PER_MINUTE)),
+            api_limit: Arc::new(RateLimiter::per_minute(API_PER_MINUTE)),
             resolver: Arc::new(dns::system_resolver()?),
         })
     }
@@ -123,7 +128,12 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     http::routes()
-        // Innermost, so a 403 still gets security headers and is counted by the metrics.
+        // Inside the CSRF gate, so a replayed answer has passed it; see `http::idempotency`.
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            idempotency::layer,
+        ))
+        // Innermost of the gates, so a 403 still gets security headers and is counted by the metrics.
         //
         // This layer is the CSRF gate AND the place the `Cookie` header is stripped from
         // bearer-authenticated requests, and a layer only covers the routes BELOW it. Every route
@@ -134,6 +144,7 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             csrf::require_csrf,
         ))
+        .layer(middleware::from_fn(rate_limit::api_quota))
         .with_state(state)
         .layer(telemetry::metrics_layer())
         // Outermost, so every response gets the headers: 404s, errors, metrics-free paths.

@@ -135,6 +135,13 @@ pub async fn evaluate(db: &PgPool) -> sqlx::Result<usize> {
             ))
             .execute(&mut *tx)
             .await?;
+            crate::webhooks::emit(
+                &mut *tx,
+                c.workspace_id,
+                "campaign.paused",
+                serde_json::json!({ "campaign_id": c.id, "automatic": true, "reason": reason }),
+            )
+            .await?;
             paused += 1;
         }
         tx.commit().await?;

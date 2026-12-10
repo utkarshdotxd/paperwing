@@ -84,11 +84,21 @@ impl FromRequestParts<AppState> for Principal {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         if let Some(key) = bearer(&parts.headers) {
             return match api_keys::resolve(&state.pool, key).await? {
-                Some(k) => Ok(Principal::ApiKey {
-                    key_id: k.key_id,
-                    workspace_id: k.workspace_id,
-                    role: k.role,
-                }),
+                Some(k) => {
+                    let quota = state.api_limit.check(k.key_id);
+                    if let Some(slot) = parts.extensions.get::<crate::http::rate_limit::QuotaSlot>()
+                    {
+                        slot.set(quota.headers);
+                    }
+                    if let Some(retry_after_secs) = quota.over {
+                        return Err(ApiError::TooManyRequests { retry_after_secs });
+                    }
+                    Ok(Principal::ApiKey {
+                        key_id: k.key_id,
+                        workspace_id: k.workspace_id,
+                        role: k.role,
+                    })
+                }
                 None => Err(ApiError::Unauthorized("invalid-api-key")),
             };
         }

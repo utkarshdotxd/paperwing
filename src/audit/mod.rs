@@ -88,6 +88,11 @@ pub mod actions {
     pub const FLOW_PAUSED: &str = "flow.paused";
     pub const FLOW_RESUMED: &str = "flow.resumed";
     pub const FLOW_ARCHIVED: &str = "flow.archived";
+    pub const CONTACTS_BATCH_UPSERTED: &str = "contact.batch_upserted";
+    pub const WEBHOOK_CREATED: &str = "webhook.created";
+    pub const WEBHOOK_UPDATED: &str = "webhook.updated";
+    pub const WEBHOOK_DELETED: &str = "webhook.deleted";
+    pub const WEBHOOK_SECRET_ROTATED: &str = "webhook.secret_rotated";
     // Metadata names the domain and, on an update, which fields were sent. Never the DKIM key.
     pub const SENDING_DOMAIN_CREATED: &str = "sending_domain.created";
     pub const SENDING_DOMAIN_UPDATED: &str = "sending_domain.updated";

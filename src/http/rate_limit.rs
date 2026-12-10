@@ -253,6 +253,38 @@ pub const TRACK_PER_MINUTE: u32 = 600;
 /// subject line does.
 pub const TEST_SEND_PER_MINUTE: u32 = 5;
 
+/// How many requests one API key may make per window (spec §6, "rate limits per key, reported in
+/// `RateLimit` headers"). 10 a second: a bulk endpoint takes 10,000 contacts a call, so a client
+/// that needs more than this wants the bulk endpoint, not a faster loop. A signed-in browser
+/// session is not counted; it has its own per-feature budgets above.
+pub const API_PER_MINUTE: u32 = 600;
+
+/// Where a handler's extractor leaves the `RateLimit` headers for [`api_quota`] to put on the
+/// response. An extractor cannot touch the response, and the limit is only known once the key has
+/// been resolved, which is inside the extractor.
+#[derive(Clone, Default)]
+pub struct QuotaSlot(std::sync::Arc<Mutex<Option<HeaderMap>>>);
+
+impl QuotaSlot {
+    pub fn set(&self, headers: HeaderMap) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(headers);
+    }
+}
+
+/// Gives every request a [`QuotaSlot`] and copies what the extractor stored onto the response.
+pub async fn api_quota(
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let slot = QuotaSlot::default();
+    req.extensions_mut().insert(slot.clone());
+    let mut res = next.run(req).await;
+    if let Some(headers) = slot.0.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        res.headers_mut().extend(headers);
+    }
+    res
+}
+
 /// How many addresses one test send may name.
 pub const MAX_TEST_ADDRESSES: usize = 5;
 

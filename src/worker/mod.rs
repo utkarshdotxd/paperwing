@@ -674,6 +674,7 @@ pub async fn run_loops(
 ) {
     let pool = ctx.db.clone();
     let secrets = Arc::clone(&ctx.secrets);
+    let allow_private = ctx.config.webhook_allow_private;
     let messages_ctx = Ctx {
         db: ctx.db.clone(),
         secrets: Arc::clone(&ctx.secrets),
@@ -702,6 +703,7 @@ pub async fn run_loops(
         crate::safety::run_until(&pool, until()),
         crate::campaign::auto_winner::run_until(&pool, until()),
         crate::flows::engine::run_until(&pool, until()),
+        crate::webhooks::run_until(&pool, Arc::clone(&secrets), allow_private, until()),
         async {
             shutdown.await;
             let _ = stop.send(());

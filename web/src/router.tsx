@@ -237,6 +237,12 @@ const apiKeysRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/api-keys")),
 });
 
+const webhooksRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "webhooks",
+  component: lazyRouteComponent(() => import("./routes/webhooks")),
+});
+
 const auditLogRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "audit-log",
@@ -277,6 +283,7 @@ export const router = createRouter({
       relaysRoute,
       feedbackSourcesRoute,
       safetyRoute,
+      webhooksRoute,
       sendingDomainsRoute,
       templatesRoute,
       templateRoute,
