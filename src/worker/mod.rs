@@ -31,6 +31,7 @@
 pub mod confirmation;
 pub mod deliver;
 pub mod test_send;
+pub mod tx_send;
 
 use std::{
     collections::HashMap,
@@ -364,7 +365,11 @@ impl Worker {
     pub async fn tick(&self) -> sqlx::Result<usize> {
         let mail = self.tick_mail(KIND).await?;
         let tests = self.tick_mail(test_send::TEST_KIND).await?;
-        Ok(mail + tests + self.launch().await?)
+        if let Err(e) = tx_send::sweep(&self.ctx.db).await {
+            tracing::error!(error = %e, "stopped transactional sends could not be swept");
+        }
+        let tx = self.tick_mail(tx_send::KIND).await?;
+        Ok(mail + tests + tx + self.launch().await?)
     }
 
     /// Runs one campaign launch slice, if one is due. After the mail: a launch is up to
@@ -389,7 +394,7 @@ impl Worker {
         Ok(jobs.len())
     }
 
-    /// One kind of mail: `confirmation_email`, or `campaign_test`.
+    /// One kind of mail: `confirmation_email`, `campaign_test` or `tx_send`.
     async fn tick_mail(&self, kind: &'static str) -> sqlx::Result<usize> {
         let started = Instant::now();
         let claimed = claim(&self.ctx.db, kind, BATCH, JOB_LEASE.as_secs() as i64).await?;
@@ -512,6 +517,8 @@ impl Worker {
                 }
                 if kind == test_send::TEST_KIND {
                     test_send::handle(&ctx, &job, paid_for).await;
+                } else if kind == tx_send::KIND {
+                    tx_send::handle(&ctx, &job, paid_for).await;
                 } else {
                     handle(&ctx, &job, paid_for).await;
                 }

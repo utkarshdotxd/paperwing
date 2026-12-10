@@ -581,7 +581,7 @@ async fn deliver(ctx: &Ctx, m: &Claimed, r: &Recipient, c: &Content, route: &Rou
         subject: &render_subject(&v.subject, &contact),
         text: &rendered.text,
         html: Some(&rendered.html),
-        unsubscribe_url: &unsubscribe_url,
+        unsubscribe_url: Some(&unsubscribe_url),
         feedback_id: &format!("{}:{}:{}:nm", m.campaign_id, m.variant, m.workspace_id),
         message_id_domain: &c.domain.domain,
         reply_to: c.frozen.reply_to.as_deref(),

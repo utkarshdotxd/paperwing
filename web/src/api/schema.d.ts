@@ -1948,6 +1948,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/tx/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_transactional_message"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/tx/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["send_transactional"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/webhook-deliveries/{id}/replay": {
         parameters: {
             query?: never;
@@ -3412,6 +3444,22 @@ export interface components {
          * @enum {string}
          */
         MembershipStatus: "pending" | "subscribed" | "unsubscribed";
+        MessageStatus: {
+            /**
+             * Format: int32
+             * @description How many times a send was attempted.
+             */
+            attempts: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Why the last attempt did not succeed; present on `failed`, and on `queued` while it retries. */
+            error?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["Status"];
+        };
         NewApiKey: {
             name: string;
             /** @description `viewer`, `editor` or `admin`, and no higher than the caller's own role. */
@@ -4319,6 +4367,15 @@ export interface components {
              */
             affected: number;
         };
+        Queued: {
+            /**
+             * Format: uuid
+             * @description The message's id; also the local part of its `Message-ID` header.
+             */
+            id: string;
+            /** @description Always `queued`: delivery happens in the background. Read `GET /tx/messages/{id}`. */
+            status: string;
+        };
         ReaderRow: {
             name: string;
             /** Format: int64 */
@@ -4587,6 +4644,40 @@ export interface components {
              */
             snapshot_id: string;
         };
+        SendRequest: {
+            /**
+             * @description Values for the template's merge tags, by custom field key. Checked as a contact's custom
+             *     fields are; a key that is not a defined field is refused.
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+            /** @description Fills `{{ first_name }}`. */
+            first_name?: string | null;
+            /** @description The part of the From address before the `@`, such as `receipts`. */
+            from_local_part: string;
+            /** @description Shown as the sender's name; 1 to 100 characters. */
+            from_name?: string | null;
+            /** @description Fills `{{ last_name }}`. */
+            last_name?: string | null;
+            reply_to?: string | null;
+            /**
+             * Format: uuid
+             * @description A verified sending domain of this workspace.
+             */
+            sending_domain_id: string;
+            /** @description The subject, 1 to 300 characters. It may use the same merge tags as the template. */
+            subject: string;
+            /**
+             * Format: uuid
+             * @description A saved template in this workspace.
+             */
+            template_id: string;
+            /** @description Fills `{{ timezone }}`; an IANA time zone. */
+            timezone?: string | null;
+            /** @description The recipient. One address. */
+            to: string;
+        };
         /**
          * @description A sending domain as the API shows it. There is no private-key field, on purpose: `has_dkim_key`
          *     says one is stored, and `dkim_public_txt` is the public half, derived here from the stored key.
@@ -4675,6 +4766,8 @@ export interface components {
              */
             mapping: components["schemas"]["ColumnTarget"][];
         };
+        /** @enum {string} */
+        Status: "queued" | "sent" | "failed";
         Step: {
             id: string;
             /** @enum {string} */
@@ -12127,6 +12220,100 @@ export interface operations {
             };
         };
     };
+    get_transactional_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description The id `send` returned */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the message is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageStatus"];
+                };
+            };
+            /** @description not a member, or no such message in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_transactional: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queued"];
+                };
+            };
+            /** @description insufficient-role: a transactional send takes editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description recipient-suppressed, sending-domain-unverified, or template-stale */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a field is invalid, or the template or sending domain is not this workspace's */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate-limited: the API key's per-minute budget */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     replay_webhook_delivery: {
         parameters: {
             query?: never;
@@ -12148,7 +12335,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no such delivery */
+            /** @description no such delivery, or it is still waiting to be sent */
             404: {
                 headers: {
                     [name: string]: unknown;

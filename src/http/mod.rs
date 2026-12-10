@@ -22,6 +22,8 @@ pub fn routes() -> Router<AppState> {
         .merge(crate::contacts::routes::routes())
         .merge(crate::contacts::batch::routes())
         .merge(crate::webhooks::routes::routes())
+        .merge(crate::tx::routes())
+        .merge(crate::mcp::routes())
         .merge(crate::contacts::import::routes::routes())
         .merge(crate::lists::routes::routes())
         .merge(crate::forms::routes::routes())

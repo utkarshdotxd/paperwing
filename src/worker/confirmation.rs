@@ -239,7 +239,7 @@ async fn attempt(ctx: &Ctx, job: &Claimed, paid_for: Option<Uuid>) -> Outcome {
         subject: SUBJECT,
         text: &text_body(ctx, &payload.token, &unsubscribe_url),
         html: None,
-        unsubscribe_url: &unsubscribe_url,
+        unsubscribe_url: Some(&unsubscribe_url),
         feedback_id: &format!("confirmation:{list_id}:{}:nm", job.workspace_id),
         message_id_domain: &domain.domain,
         reply_to: None,
