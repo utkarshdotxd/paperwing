@@ -219,7 +219,10 @@ static PROVIDER: Once = Once::new();
 enum Attempt {
     Delivered(u16),
     /// Not 2xx, or not reached. `status` is the response's, if there was one.
-    Failed { status: Option<u16>, error: String },
+    Failed {
+        status: Option<u16>,
+        error: String,
+    },
 }
 
 async fn post(
@@ -235,13 +238,25 @@ async fn post(
     let Ok(u) = url::Url::parse(url) else {
         return fail("the address is not a URL".to_owned());
     };
-    let Some(host) = u.host_str() else {
-        return fail("the address has no host".to_owned());
-    };
     let port = u.port_or_known_default().unwrap_or(443);
-    let addrs: Vec<SocketAddr> = match tokio::net::lookup_host((host, port)).await {
-        Ok(a) => a.collect(),
-        Err(_) => return fail("the host name did not resolve".to_owned()),
+    // An address written as a literal is used as it is: `host_str` brackets an IPv6 one, and a
+    // lookup of that fails. A name is resolved here, within a time limit, so a resolver that never
+    // answers cannot hold the whole pass and outlive its lease.
+    let (host, addrs): (String, Vec<SocketAddr>) = match u.host() {
+        None => return fail("the address has no host".to_owned()),
+        Some(url::Host::Ipv4(ip)) => (ip.to_string(), vec![SocketAddr::new(ip.into(), port)]),
+        Some(url::Host::Ipv6(ip)) => (ip.to_string(), vec![SocketAddr::new(ip.into(), port)]),
+        Some(url::Host::Domain(d)) => {
+            let found = tokio::time::timeout(
+                Duration::from_secs(5),
+                tokio::net::lookup_host((d.to_owned(), port)),
+            )
+            .await;
+            match found {
+                Ok(Ok(a)) => (d.to_owned(), a.collect()),
+                _ => return fail("the host name did not resolve".to_owned()),
+            }
+        }
     };
     if addrs.is_empty() {
         return fail("the host name did not resolve".to_owned());
@@ -257,8 +272,11 @@ async fn post(
         .timeout(POST_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("paperwing-webhooks")
+        // The pin below is the checked address; a proxy named in the environment would be dialled
+        // by host name instead.
+        .no_proxy()
         // Pinned to what was just checked.
-        .resolve(host, addrs[0])
+        .resolve(&host, addrs[0])
         .build()
     {
         Ok(c) => c,
@@ -287,7 +305,9 @@ async fn post(
 
 /// `30 * 2^(attempts - 1)` seconds, capped.
 fn backoff_secs(attempts: i32) -> i64 {
-    let n = u32::try_from(attempts.saturating_sub(1)).unwrap_or(0).min(20);
+    let n = u32::try_from(attempts.saturating_sub(1))
+        .unwrap_or(0)
+        .min(20);
     (FIRST_BACKOFF_SECS << n).min(MAX_BACKOFF_SECS)
 }
 
@@ -331,17 +351,13 @@ pub async fn pass(db: &PgPool, secrets: &Arc<Secrets>, allow_private: bool) -> s
     Ok(taken)
 }
 
-async fn deliver(
-    db: &PgPool,
-    secrets: &Secrets,
-    allow_private: bool,
-    d: Due,
-) -> sqlx::Result<()> {
-    let endpoint: Option<(String, Vec<u8>, bool)> =
-        sqlx::query_as("select url, secret_encrypted, enabled from webhook_endpoints where id = $1")
-            .bind(d.endpoint_id)
-            .fetch_optional(db)
-            .await?;
+async fn deliver(db: &PgPool, secrets: &Secrets, allow_private: bool, d: Due) -> sqlx::Result<()> {
+    let endpoint: Option<(String, Vec<u8>, bool)> = sqlx::query_as(
+        "select url, secret_encrypted, enabled from webhook_endpoints where id = $1",
+    )
+    .bind(d.endpoint_id)
+    .fetch_optional(db)
+    .await?;
     let Some((url, secret, enabled)) = endpoint else {
         return finish(db, d.id, false, None, Some("the endpoint was deleted")).await;
     };
@@ -352,7 +368,14 @@ async fn deliver(
         .decrypt(&secret)
         .map(|b| String::from_utf8_lossy(&b).into_owned())
     else {
-        return finish(db, d.id, false, None, Some("the endpoint's secret cannot be read")).await;
+        return finish(
+            db,
+            d.id,
+            false,
+            None,
+            Some("the endpoint's secret cannot be read"),
+        )
+        .await;
     };
     let body = serde_json::to_vec(&d.payload).unwrap_or_default();
     let id = format!("msg_{}", d.event_id.simple());

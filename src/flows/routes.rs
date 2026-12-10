@@ -303,7 +303,8 @@ pub(crate) fn event_name_ok(n: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c))
 }
 
-pub(crate) const EVENT_NAME_RULE: &str = "an event name is lower case letters, digits, _ . and -, up to 64";
+pub(crate) const EVENT_NAME_RULE: &str =
+    "an event name is lower case letters, digits, _ . and -, up to 64";
 
 fn taken(e: sqlx::Error) -> ApiError {
     match &e {

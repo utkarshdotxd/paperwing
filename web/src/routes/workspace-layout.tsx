@@ -87,6 +87,7 @@ export default function WorkspaceLayout() {
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/feedback-sources" label="Feedback sources" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/safety" label="Sending limits" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/api-keys" label="API keys" />
+            <WorkspaceLink slug={workspace.slug} to="/w/$slug/webhooks" label="Webhooks" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/audit-log" label="Audit log" />
           </>
         ) : null}
@@ -128,6 +129,7 @@ function WorkspaceLink({
     | "/w/$slug/feedback-sources"
     | "/w/$slug/safety"
     | "/w/$slug/api-keys"
+    | "/w/$slug/webhooks"
     | "/w/$slug/audit-log";
   label: string;
 }) {

@@ -11,23 +11,29 @@
 //! Only a 2xx is kept. A refusal is released, so fixing the request and retrying with the same key
 //! works, and nothing a handler refused is ever replayed to someone else.
 //!
-//! The row is keyed by the caller's credential too (a hash of the `Authorization` or `Cookie`
-//! header), so a key is a private namespace: nobody can read another caller's stored response by
-//! guessing a key. A request with no credential at all passes through to its handler's 401.
+//! The row is keyed by the caller's credential too (a hash of the bearer token or the session
+//! cookie), so a key is a private namespace: nobody can read another caller's stored response by
+//! guessing a key. A request whose credential does not resolve right now, a revoked key included,
+//! passes through to its handler's 401: it gets no replay and writes nothing.
+//!
+//! Some routes are never kept (`never_kept`): the ones that answer with a secret shown once. And
+//! erasing a person deletes the workspace's stored answers, since they can hold their address.
 //!
 //! Sits inside the CSRF gate and outside the handlers, so a replay has already passed CSRF.
 
 use axum::{
     body::{Body, to_bytes},
     extract::{Request, State},
-    http::{HeaderValue, Method, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use axum_extra::extract::CookieJar;
 use uuid::Uuid;
 
 use crate::{
     app::AppState,
+    auth::{self, api_keys, sessions},
     crypto::tokens::sha256,
     error::{ApiError, FieldError},
 };
@@ -49,6 +55,38 @@ fn workspace_of(path: &str) -> Option<Uuid> {
         .ok()
 }
 
+/// Routes whose answer is a secret shown once, or a whole export. Never stored: an API key or a
+/// signing secret must not sit in a table for a day, and an export is streamed and large.
+fn never_kept(path: &str) -> bool {
+    [
+        "/api-keys",
+        "/rotate-secret",
+        "/webhooks",
+        "/invitations",
+        "/export",
+    ]
+    .iter()
+    .any(|tail| path.ends_with(tail))
+}
+
+/// A hash of the credential, and only if it is good right now. A key that has been revoked, or a
+/// session that has ended, gets no replay and no claim: the request goes to its handler's 401.
+/// Only the bearer token or the session cookie counts, so callers who share a proxy's `Basic`
+/// header do not share a namespace.
+async fn credential(state: &AppState, headers: &HeaderMap) -> Option<Vec<u8>> {
+    if let Some(key) = auth::bearer(headers) {
+        let found = api_keys::resolve(&state.pool, key).await.ok().flatten();
+        return found.map(|_| sha256(key.as_bytes()).to_vec());
+    }
+    let jar = CookieJar::from_headers(headers);
+    let cookie = jar.get(sessions::COOKIE_NAME)?;
+    let live = sessions::resolve(&state.pool, cookie.value())
+        .await
+        .ok()
+        .flatten();
+    live.map(|_| sha256(cookie.value().as_bytes()).to_vec())
+}
+
 pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if req.method() != Method::POST {
         return next.run(req).await;
@@ -65,12 +103,12 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("multipart/"));
-    let credential = req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .or_else(|| req.headers().get(header::COOKIE))
-        .map(|v| v.as_bytes().to_vec());
-    let (Some(credential), false) = (credential, multipart) else {
+    if multipart || never_kept(req.uri().path()) {
+        return next.run(req).await;
+    }
+    // Checked before the body is read, so a stranger cannot make this buffer megabytes or write
+    // a row.
+    let Some(fingerprint) = credential(&state, req.headers()).await else {
         return next.run(req).await;
     };
     let key = match raw_key.to_str() {
@@ -86,7 +124,6 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
         }
     };
 
-    let fingerprint = sha256(&credential).to_vec();
     let (parts, body) = req.into_parts();
     let Ok(bytes) = to_bytes(body, MAX_BODY).await else {
         return ApiError::PayloadTooLarge {
@@ -96,7 +133,13 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
         .into_response();
     };
     let mut hashed = Vec::with_capacity(bytes.len() + 128);
-    hashed.extend_from_slice(parts.uri.path_and_query().map_or("", |p| p.as_str()).as_bytes());
+    hashed.extend_from_slice(
+        parts
+            .uri
+            .path_and_query()
+            .map_or("", |p| p.as_str())
+            .as_bytes(),
+    );
     hashed.push(0);
     hashed.extend_from_slice(&bytes);
     let request_hash = sha256(&hashed).to_vec();
@@ -123,14 +166,33 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
         Ok(None) => return replay(&state, workspace_id, &fingerprint, &key, &request_hash).await,
     }
 
-    let res = next.run(Request::from_parts(parts, Body::from(bytes))).await;
+    // Run and record in a task of its own. A client that gives up drops this future, and a
+    // handler cut off half way would leave the key `running` until the takeover, with the work
+    // done or not done and nothing to say which.
+    let req = Request::from_parts(parts, Body::from(bytes));
+    let task = tokio::spawn(async move {
+        let res = next.run(req).await;
+        keep(&state, workspace_id, &fingerprint, &key, res).await
+    });
+    task.await.unwrap_or_else(|_| {
+        ApiError::Internal(anyhow::anyhow!("a request task failed")).into_response()
+    })
+}
+
+/// Stores a 2xx, releases anything else, and hands the response back.
+async fn keep(
+    state: &AppState,
+    workspace_id: Uuid,
+    fingerprint: &[u8],
+    key: &str,
+    res: Response,
+) -> Response {
     let (head, body) = res.into_parts();
-    let kept = head.status.is_success();
     let Ok(out) = to_bytes(body, MAX_REPLAY).await else {
-        release(&state, workspace_id, &fingerprint, &key).await;
+        release(state, workspace_id, fingerprint, key).await;
         return ApiError::Internal(anyhow::anyhow!("a response too large to keep")).into_response();
     };
-    if kept {
+    if head.status.is_success() {
         let content_type = head
             .headers
             .get(header::CONTENT_TYPE)
@@ -141,8 +203,8 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
               where workspace_id = $1 and fingerprint = $2 and key = $3",
         )
         .bind(workspace_id)
-        .bind(&fingerprint)
-        .bind(&key)
+        .bind(fingerprint)
+        .bind(key)
         .bind(i32::from(head.status.as_u16()))
         .bind(content_type)
         .bind(out.to_vec())
@@ -152,10 +214,10 @@ pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> R
             // The handler already ran. Free the key so a retry runs it again rather than hang on
             // a row that will never finish; the caller got its answer either way.
             tracing::warn!(error = ?e, "could not keep an idempotent response");
-            release(&state, workspace_id, &fingerprint, &key).await;
+            release(state, workspace_id, fingerprint, key).await;
         }
     } else {
-        release(&state, workspace_id, &fingerprint, &key).await;
+        release(state, workspace_id, fingerprint, key).await;
     }
     Response::from_parts(head, Body::from(out))
 }
@@ -171,7 +233,13 @@ async fn release(state: &AppState, workspace_id: Uuid, fingerprint: &[u8], key: 
     .await;
 }
 
-type Stored = (Vec<u8>, String, Option<i32>, Option<String>, Option<Vec<u8>>);
+type Stored = (
+    Vec<u8>,
+    String,
+    Option<i32>,
+    Option<String>,
+    Option<Vec<u8>>,
+);
 
 async fn replay(
     state: &AppState,

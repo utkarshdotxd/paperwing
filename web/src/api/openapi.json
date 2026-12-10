@@ -4040,6 +4040,57 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/contacts:batchUpsert": {
+      "post": {
+        "tags": [
+          "crate::contacts::batch"
+        ],
+        "operationId": "batch_upsert_contacts",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchUpsert"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-item results. A failed item does not undo the others.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes editor"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          },
+          "422": {
+            "description": "batch-size: between 1 and 10,000 contacts"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/custom-fields": {
       "get": {
         "tags": [
@@ -4299,6 +4350,57 @@
           },
           "409": {
             "description": "field-not-archived, or field-in-use: a segment still names it, and the problem lists which"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/events:batch": {
+      "post": {
+        "tags": [
+          "crate::contacts::batch"
+        ],
+        "operationId": "batch_events",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchEvents"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-item results; `recorded` or `error`. A live flow whose trigger is the event lets the contact in within a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes editor"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          },
+          "422": {
+            "description": "batch-size: between 1 and 10,000 events"
           }
         }
       }
@@ -8017,6 +8119,441 @@
           }
         }
       }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhook-deliveries/{id}/replay": {
+      "post": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "replay_webhook_delivery",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Delivery id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued to be sent again, with the same event id, for another 24 hours of retries."
+          },
+          "404": {
+            "description": "no such delivery"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhook-event-types": {
+      "get": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "list_webhook_event_types",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks": {
+      "get": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "list_webhooks",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoints"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "create_webhook",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEndpoint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedEndpoint"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "409": {
+            "description": "too-many-webhooks: twenty is the most"
+          },
+          "422": {
+            "description": "a URL that is not https, or is private; an unknown event type"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}": {
+      "get": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "get_webhook",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such endpoint"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "delete_webhook",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, with its delivery log"
+          },
+          "404": {
+            "description": "no such endpoint"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "update_webhook",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such endpoint"
+          },
+          "422": {
+            "description": "a URL that is not https, or is private; an unknown event type"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "list_webhook_deliveries",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "pending, delivered or failed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 200; 50 when absent",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deliveries"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such endpoint"
+          },
+          "422": {
+            "description": "a state or limit out of range"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/rotate-secret": {
+      "post": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "rotate_webhook_secret",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedSecret"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such endpoint"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/webhooks/{id}/test": {
+      "post": {
+        "tags": [
+          "crate::webhooks::routes"
+        ],
+        "operationId": "test_webhook",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Endpoint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A `webhook.test` event is queued for this endpoint alone; see its delivery log."
+          },
+          "404": {
+            "description": "no such endpoint"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8204,6 +8741,68 @@
             "type": "integer",
             "format": "int32",
             "description": "1 to 168. Hours after the last message of the test cohort was sent."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchEvents": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventInput"
+            },
+            "description": "1 to 10,000."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchResponse": {
+        "type": "object",
+        "required": [
+          "created",
+          "updated",
+          "failed",
+          "results"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemResult"
+            },
+            "description": "One per item, in request order."
+          },
+          "updated": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "BatchUpsert": {
+        "type": "object",
+        "required": [
+          "contacts"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewContact"
+            },
+            "description": "1 to 10,000. A contact is matched by its normalised address."
           }
         },
         "additionalProperties": false
@@ -9619,6 +10218,22 @@
           }
         }
       },
+      "CreatedEndpoint": {
+        "type": "object",
+        "required": [
+          "endpoint",
+          "secret"
+        ],
+        "properties": {
+          "endpoint": {
+            "$ref": "#/components/schemas/Endpoint"
+          },
+          "secret": {
+            "type": "string",
+            "description": "`whsec_…`. Shown this once."
+          }
+        }
+      },
       "CreatedInvite": {
         "type": "object",
         "description": "The one response that carries the token, inside `invite_url`.",
@@ -9716,6 +10331,102 @@
               "type": "string"
             },
             "description": "The allowed values of a `select` or `multi_select` field; empty for every other kind."
+          }
+        }
+      },
+      "Deliveries": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            }
+          }
+        }
+      },
+      "DeliveriesQuery": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 to 200; 50 when absent."
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`pending`, `delivered` or `failed`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "event_type",
+          "state",
+          "attempts",
+          "created_at",
+          "next_attempt_at"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The event's id, the same on every endpoint and every retry."
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
           }
         }
       },
@@ -9841,6 +10552,95 @@
           }
         }
       },
+      "Endpoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "description",
+          "events",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty means every event type."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "EndpointPatch": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "events": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Endpoints": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Endpoint"
+            }
+          }
+        }
+      },
       "EventInput": {
         "type": "object",
         "required": [
@@ -9866,6 +10666,45 @@
           }
         },
         "additionalProperties": false
+      },
+      "EventTypes": {
+        "type": "object",
+        "required": [
+          "types"
+        ],
+        "properties": {
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EventsResponse": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "failed",
+          "results"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recorded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemResult"
+            },
+            "description": "One per event, in request order."
+          }
+        }
       },
       "FeedbackCheck": {
         "type": "object",
@@ -10675,6 +11514,54 @@
           }
         }
       },
+      "ItemError": {
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemResult": {
+        "type": "object",
+        "required": [
+          "index",
+          "status",
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemError"
+            },
+            "description": "Why an item failed. A refusal that is not one field's fault (`address-erased`) has an\nempty `field`."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "index": {
+            "type": "integer",
+            "description": "Position in the request.",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "`created`, `updated` or `error`; events say `recorded` or `error`."
+          }
+        }
+      },
       "Kind": {
         "type": "string",
         "description": "How a template is authored. The database stores it as text under a `check` constraint.",
@@ -11146,6 +12033,34 @@
               "type": "string"
             },
             "description": "Required (1-200 distinct values) for `select` and `multi_select`; omit for every other kind."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewEndpoint": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Event types to hear. Leave out, or send none, for all of them."
+          },
+          "url": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -13793,6 +14708,18 @@
           "admin",
           "owner"
         ]
+      },
+      "RotatedSecret": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "`whsec_…`. Shown this once; the old one stops working at once."
+          }
+        }
       },
       "Rule": {
         "type": "string",

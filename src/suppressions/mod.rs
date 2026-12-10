@@ -421,6 +421,12 @@ pub async fn erase_address(
 ) -> sqlx::Result<()> {
     let hmac = suppression_hmac(secrets, email);
     lock_address(db, &hmac).await?;
+    // A stored idempotent answer can hold the person's address and name. Nothing may outlive an
+    // erasure, so the workspace's are dropped with it.
+    sqlx::query("delete from idempotency_keys where workspace_id = $1")
+        .bind(workspace_id)
+        .execute(&mut *db)
+        .await?;
     sqlx::query!(
         // No `scope` filter, so a `list` row goes with the rest: it carries the plaintext address
         // too, and erasure means nothing readable about the address survives. A domain row has a

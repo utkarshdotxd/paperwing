@@ -143,7 +143,10 @@ fn check(
     }
     for e in events.unwrap_or_default() {
         if !EVENT_TYPES.contains(&e.as_str()) {
-            errors.push(FieldError::new("events", format!("{e} is not an event type")));
+            errors.push(FieldError::new(
+                "events",
+                format!("{e} is not an event type"),
+            ));
         }
     }
     if errors.is_empty() {
@@ -271,9 +274,20 @@ pub async fn create_endpoint(
     .bind(state.secrets.encrypt(secret.as_bytes()))
     .fetch_one(&mut *tx)
     .await?;
-    audited(&mut *tx, &meta, &principal, ws, actions::WEBHOOK_CREATED, id).await?;
+    audited(
+        &mut *tx,
+        &meta,
+        &principal,
+        ws,
+        actions::WEBHOOK_CREATED,
+        id,
+    )
+    .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(CreatedEndpoint { endpoint, secret })))
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedEndpoint { endpoint, secret }),
+    ))
 }
 
 async fn load(db: impl sqlx::PgExecutor<'_>, ws: Uuid, id: Uuid) -> ApiResult<Endpoint> {
@@ -352,7 +366,15 @@ pub async fn update_endpoint(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound)?;
-    audited(&mut *tx, &meta, &principal, ws, actions::WEBHOOK_UPDATED, id).await?;
+    audited(
+        &mut *tx,
+        &meta,
+        &principal,
+        ws,
+        actions::WEBHOOK_UPDATED,
+        id,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(endpoint))
 }
@@ -388,7 +410,15 @@ pub async fn delete_endpoint(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    audited(&mut *tx, &meta, &principal, ws, actions::WEBHOOK_DELETED, id).await?;
+    audited(
+        &mut *tx,
+        &meta,
+        &principal,
+        ws,
+        actions::WEBHOOK_DELETED,
+        id,
+    )
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -424,7 +454,15 @@ pub async fn rotate_secret(
     if done.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    audited(&mut *tx, &meta, &principal, ws, actions::WEBHOOK_SECRET_ROTATED, id).await?;
+    audited(
+        &mut *tx,
+        &meta,
+        &principal,
+        ws,
+        actions::WEBHOOK_SECRET_ROTATED,
+        id,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(RotatedSecret { secret }))
 }
@@ -567,7 +605,7 @@ pub async fn list_deliveries(
     ),
     responses(
         (status = 202, description = "Queued to be sent again, with the same event id, for another 24 hours of retries."),
-        (status = 404, description = "no such delivery"),
+        (status = 404, description = "no such delivery, or it is still waiting to be sent"),
     ),
 )]
 pub async fn replay(
@@ -581,7 +619,7 @@ pub async fn replay(
             set state = 'pending', attempts = 0, next_attempt_at = now(),
                 expires_at = now() + interval '24 hours', delivered_at = null,
                 last_status = null, last_error = null
-          where workspace_id = $1 and id = $2",
+          where workspace_id = $1 and id = $2 and state <> 'pending'",
     )
     .bind(ws)
     .bind(id)

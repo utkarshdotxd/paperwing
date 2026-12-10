@@ -16,7 +16,7 @@
 
 use axum::{Json, Router, extract::DefaultBodyLimit, routing::post};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::Acquire;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -29,6 +29,7 @@ use crate::{
     custom_fields::definitions_for,
     error::{ApiError, ApiJson, ApiPath, ApiResult},
     http::request_meta::RequestMeta,
+    suppressions::is_erased,
     users::normalize_email,
     workspaces::roles::Role,
 };
@@ -169,11 +170,22 @@ pub async fn batch_upsert(
         }
     }
 
+    // In address order, so two batches that share addresses take their locks in the same order
+    // and cannot wait on each other. The sort is stable, so one address sent twice keeps its order.
+    work.sort_by(|a, b| a.2.email.cmp(&b.2.email));
     for slice in work.chunks(SLICE) {
         let mut tx = state.pool.begin().await?;
+        let mut created_here: Vec<Value> = Vec::new();
         for (index, new, checked) in slice {
             // A savepoint per contact: a refused insert must not poison the slice's transaction.
             let mut sp = tx.begin().await?;
+            // The address lock first, for a new contact and an existing one alike (ADR 0005:
+            // the address lock, then the contact row). The erasure answer comes with it.
+            if is_erased(&mut sp, &state.secrets, ws, &checked.email).await? {
+                sp.rollback().await?;
+                results[*index] = Some(ItemResult::refused(*index, "address-erased"));
+                continue;
+            }
             let existing: Option<Uuid> = sqlx::query_scalar(
                 "select id from contacts where workspace_id = $1 and email = $2 for update",
             )
@@ -212,6 +224,9 @@ pub async fn batch_upsert(
             match outcome {
                 Ok((status, id)) => {
                     sp.commit().await?;
+                    if status == "created" {
+                        created_here.push(json!({ "contact_id": id }));
+                    }
                     results[*index] = Some(ItemResult {
                         index: *index,
                         status,
@@ -226,6 +241,9 @@ pub async fn batch_upsert(
                 Err(other) => return Err(other),
             }
         }
+        // In the slice's own transaction: a contact that committed has its event, and one that
+        // did not has none.
+        crate::webhooks::emit_many(&mut *tx, ws, "contact.created", created_here).await?;
         tx.commit().await?;
     }
 
@@ -244,18 +262,6 @@ pub async fn batch_upsert(
             // Counts only: an address is personal data and the log outlives an erasure.
             metadata: json!({ "created": created, "updated": updated, "failed": failed }),
         },
-    )
-    .await?;
-    crate::webhooks::emit_many(
-        &state.pool,
-        ws,
-        "contact.created",
-        results
-            .iter()
-            .filter(|r| r.status == "created")
-            .filter_map(|r| r.id)
-            .map(|id| json!({ "contact_id": id }))
-            .collect(),
     )
     .await?;
     Ok(Json(BatchResponse {
@@ -346,7 +352,8 @@ pub async fn batch_events(
     .bind(&emails)
     .fetch_all(&state.pool)
     .await?;
-    let by_id: std::collections::HashMap<Uuid, ()> = found.iter().map(|(id, _)| (*id, ())).collect();
+    let by_id: std::collections::HashMap<Uuid, ()> =
+        found.iter().map(|(id, _)| (*id, ())).collect();
     let by_email: std::collections::HashMap<&str, Uuid> =
         found.iter().map(|(id, e)| (e.as_str(), *id)).collect();
 
