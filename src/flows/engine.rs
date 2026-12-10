@@ -293,7 +293,7 @@ pub async fn run_due(db: &PgPool) -> sqlx::Result<usize> {
                 let _ = sqlx::query(
                     "update flow_runs set last_error = $2,
                             next_run_at = now() + make_interval(secs => $3)
-                      where id = $1 and state = 'active'",
+                      where id = $1 and state = 'active' and next_run_at <= now()",
                 )
                 .bind(id)
                 .bind(e.to_string())
@@ -311,6 +311,7 @@ async fn step_run(db: &PgPool, id: Uuid, cache: &mut Cache) -> sqlx::Result<bool
     let run: Option<Run> = sqlx::query_as(
         "select id, workspace_id, version_id, contact_id, entry_no, step_id from flow_runs
           where id = $1 and state = 'active' and next_run_at <= now()
+            and exists (select 1 from flows f where f.id = flow_runs.flow_id and f.status = 'live')
           for update skip locked",
     )
     .bind(id)

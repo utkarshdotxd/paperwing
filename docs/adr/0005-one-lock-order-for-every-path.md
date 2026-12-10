@@ -783,3 +783,10 @@ anything about the code.
 - **The importer's tag race**, `issues/39`, two sections above. Still open, still reproduced,
   still raising `23503` on `contact_tags_workspace_id_tag_id_fkey` when a tag is deleted
   mid-import, and still failing the whole import when it does.
+- **The flow engine writes both families.** `flows/engine.rs` takes a run's row, then the hidden
+  campaign's address-family work (`flows::engine::campaign_for` under the campaign advisory lock,
+  then the message insert) in that order, and `flows/routes.rs` takes the flow's row before its
+  runs and campaigns. Nothing takes a campaign-family lock and then a flow row, so no cycle was
+  found against the order above. The flow tables hold no foreign keys on purpose, so
+  `tests/lock_order.rs` has nothing to enumerate for them; a change that lets a send path update
+  a flow row would need this section looked at again.

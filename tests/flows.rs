@@ -593,8 +593,11 @@ async fn a_paused_flow_stands_still_and_a_resumed_one_does_not_go_back_for_what_
     f.watching(id).await;
     let a = f.member("a@example.com", f.list).await;
     engine::pass(&pool).await.unwrap();
+    let never_run = f
+        .draft(f.body("Draft", joined(f.list), once(), json!([])))
+        .await;
     f.admin
-        .post(&f.url(&format!("flows/{id}/resume")))
+        .post(&f.url(&format!("flows/{never_run}/resume")))
         .await
         .assert_status(StatusCode::CONFLICT);
     f.viewer
@@ -954,4 +957,292 @@ async fn another_workspaces_flow_is_not_found(pool: PgPool) {
         .await
         .assert_status(StatusCode::NOT_FOUND);
     let _ = f.template;
+}
+
+#[sqlx::test]
+async fn a_tag_trigger_lets_in_a_member_tagged_after_the_publish(pool: PgPool) {
+    let f = fx(&pool).await;
+    let tag = f.tag("vip").await;
+    let id = f
+        .flow(
+            "Tagged",
+            json!({"kind": "tag_added", "tag_id": tag}),
+            once(),
+            json!([wait_hours("w", 1)]),
+        )
+        .await;
+    f.watching(id).await;
+    let a = f.member("a@example.com", f.list).await;
+    let b = f.member("b@example.com", f.list).await;
+    sqlx::query("insert into contact_tags (workspace_id, contact_id, tag_id) values ($1, $2, $3)")
+        .bind(f.ws)
+        .bind(a)
+        .bind(tag)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (began, _) = engine::pass(&pool).await.unwrap();
+    assert_eq!(began, 1);
+    let runs = f.runs(id).await;
+    assert_eq!((runs.len(), runs[0].0), (1, a));
+    assert!(!runs.iter().any(|r| r.0 == b));
+}
+
+#[sqlx::test]
+async fn a_form_trigger_lets_in_those_the_form_subscribed_or_confirmed(pool: PgPool) {
+    let f = fx(&pool).await;
+    let mut forms = Vec::new();
+    for slug in ["one", "two"] {
+        let form = Uuid::now_v7();
+        sqlx::query(
+            "insert into forms (id, workspace_id, slug, name, fields, headline, button_label)
+             values ($1, $2, $3, 'Signup', '[]'::jsonb, 'Join', 'Join')",
+        )
+        .bind(form)
+        .bind(f.ws)
+        .bind(slug)
+        .execute(&pool)
+        .await
+        .unwrap();
+        forms.push(form);
+    }
+    let (form, other) = (forms[0], forms[1]);
+    let id = f
+        .flow(
+            "From the form",
+            json!({"kind": "form_submitted", "form_id": form}),
+            once(),
+            json!([wait_hours("w", 1)]),
+        )
+        .await;
+    f.watching(id).await;
+    let a = f.member("a@example.com", f.list).await;
+    let b = f.member("b@example.com", f.list).await;
+    let c = f.member("c@example.com", f.list).await;
+    for (contact, action, source_ref) in [
+        (a, "subscribed", form),
+        (b, "confirmed", form),
+        (c, "subscribed", other),
+    ] {
+        sqlx::query(
+            "insert into consent_log (id, workspace_id, contact_id, list_id, action, source, source_ref)
+             values ($1, $2, $3, $4, $5, 'form', $6)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(f.ws)
+        .bind(contact)
+        .bind(f.list)
+        .bind(action)
+        .bind(source_ref.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (began, _) = engine::pass(&pool).await.unwrap();
+    assert_eq!(began, 2);
+    let who: Vec<Uuid> = f.runs(id).await.into_iter().map(|r| r.0).collect();
+    assert!(who.contains(&a) && who.contains(&b) && !who.contains(&c));
+}
+
+#[sqlx::test]
+async fn a_link_click_trigger_lets_in_the_contact_who_clicked(pool: PgPool) {
+    let f = fx(&pool).await;
+    let campaign = Uuid::now_v7();
+    sqlx::query(
+        "insert into campaigns (id, workspace_id, name, state, list_ids, sending_domain_id,
+                                from_local_part, variants)
+         values ($1, $2, 'blast', 'sent', array[$3]::uuid[], $4, 'news', '[]'::jsonb)",
+    )
+    .bind(campaign)
+    .bind(f.ws)
+    .bind(f.list)
+    .bind(f.domain)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = f
+        .flow(
+            "Clickers",
+            json!({"kind": "link_clicked", "campaign_id": campaign, "link": null}),
+            once(),
+            json!([wait_hours("w", 1)]),
+        )
+        .await;
+    f.watching(id).await;
+    let a = f.member("a@example.com", f.list).await;
+    let message = Uuid::now_v7();
+    sqlx::query(
+        "insert into messages (id, workspace_id, campaign_id, contact_id, status, variant)
+         values ($1, $2, $3, $4, 'sent', 0)",
+    )
+    .bind(message)
+    .bind(f.ws)
+    .bind(campaign)
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into message_clicks (message_id, link, workspace_id, campaign_id, variant)
+         values ($1, 0, $2, $3, 0)",
+    )
+    .bind(message)
+    .bind(f.ws)
+    .bind(campaign)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (began, _) = engine::pass(&pool).await.unwrap();
+    assert_eq!(began, 1);
+    assert_eq!(f.runs(id).await[0].0, a);
+}
+
+#[sqlx::test]
+async fn an_entry_never_repeats_for_the_same_event_even_when_the_policy_allows_re_entry(
+    pool: PgPool,
+) {
+    let f = fx(&pool).await;
+    let id = f
+        .flow(
+            "Always",
+            joined(f.list),
+            json!({"policy": "always"}),
+            json!([wait_hours("w", 1)]),
+        )
+        .await;
+    f.watching(id).await;
+    let a = f.member("a@example.com", f.list).await;
+    engine::pass(&pool).await.unwrap();
+    // The run ends, and the same join is scanned again.
+    sqlx::query("update flow_runs set state = 'completed', finished_at = now() where flow_id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update flows set scan_cursor = now() - interval '5 minutes' where id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(engine::scan(&pool).await.unwrap(), 0);
+    let runs = f.runs(id).await;
+    assert_eq!((runs.len(), runs[0].0), (1, a));
+}
+
+#[sqlx::test]
+async fn a_flows_hidden_campaign_is_not_reachable_through_the_campaign_routes(pool: PgPool) {
+    let f = fx(&pool).await;
+    let id = f
+        .flow(
+            "Mail",
+            joined(f.list),
+            once(),
+            json!([email("m", f.template)]),
+        )
+        .await;
+    let hidden: Uuid = sqlx::query_scalar("select id from campaigns where flow_id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    f.admin
+        .get(&f.url(&format!("campaigns/{hidden}")))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    for action in ["pause", "resume", "cancel", "launch"] {
+        f.admin
+            .post(&f.url(&format!("campaigns/{hidden}/{action}")))
+            .await
+            .assert_status(StatusCode::NOT_FOUND);
+    }
+}
+
+#[sqlx::test]
+async fn an_email_that_paused_itself_is_flagged_and_resume_sends_it_again(pool: PgPool) {
+    let f = fx(&pool).await;
+    let id = f
+        .flow(
+            "Mail",
+            joined(f.list),
+            once(),
+            json!([email("m", f.template)]),
+        )
+        .await;
+    sqlx::query(
+        "update campaigns set state = 'paused', pause_reason = 'the domain failed its checks'
+          where flow_id = $1",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = f.admin.get(&f.url(&format!("flows/{id}"))).await;
+    assert_eq!(
+        r.json::<Value>()["attention"],
+        "the domain failed its checks"
+    );
+    f.admin
+        .post(&f.url(&format!("flows/{id}/resume")))
+        .await
+        .assert_status_ok();
+    let state: String = sqlx::query_scalar("select state from campaigns where flow_id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "sending");
+    let r = f.admin.get(&f.url(&format!("flows/{id}"))).await;
+    assert!(r.json::<Value>()["attention"].is_null());
+}
+
+#[sqlx::test]
+async fn a_pick_left_blank_saves_and_publishing_says_to_choose(pool: PgPool) {
+    let f = fx(&pool).await;
+    let body = f.body(
+        "Blank",
+        json!({"kind": "tag_added", "tag_id": ""}),
+        once(),
+        json!([{"type": "add_tag", "id": "t", "tag_id": ""}]),
+    );
+    let id = f.draft(body).await;
+    let r = f.admin.post(&f.url(&format!("flows/{id}/publish"))).await;
+    r.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    let text = r.text();
+    assert!(text.contains("choose what starts the flow"), "{text}");
+    assert!(
+        text.contains("steps[t]") && text.contains("choose one"),
+        "{text}"
+    );
+}
+
+#[sqlx::test]
+async fn publishing_applies_the_sender_and_subject_rules_a_campaign_has(pool: PgPool) {
+    let f = fx(&pool).await;
+    let mut body = f.body(
+        "Rules",
+        joined(f.list),
+        once(),
+        json!([{"type": "send_email", "id": "m", "subject": "  ", "template_id": f.template,
+                "from_name": null}]),
+    );
+    body["from_local_part"] = json!("not a local part");
+    body["reply_to"] = json!("nope");
+    let id = f.draft(body).await;
+    let r = f.admin.post(&f.url(&format!("flows/{id}/publish"))).await;
+    r.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    let text = r.text();
+    assert!(
+        text.contains("from_local_part") && text.contains("reply_to"),
+        "{text}"
+    );
+    assert!(
+        text.contains("steps[m]") && text.contains("subject"),
+        "{text}"
+    );
+    let left: i64 = sqlx::query_scalar("select count(*) from campaigns where flow_id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }

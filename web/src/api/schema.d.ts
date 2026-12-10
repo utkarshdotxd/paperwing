@@ -2760,6 +2760,8 @@ export interface components {
             credential: Record<string, never>;
         };
         Flow: {
+            /** @description Why one of its emails stopped sending on its own, when one did. Resume sends it again. */
+            attention?: string | null;
             /** @description The draft differs from the published version (or there is a draft only). */
             changed_since_publish: boolean;
             /** Format: date-time */
@@ -9302,7 +9304,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description flow-state: only a paused flow resumes */
+            /** @description flow-state: only a live or paused flow resumes */
             409: {
                 headers: {
                     [name: string]: unknown;

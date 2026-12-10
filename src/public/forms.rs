@@ -465,6 +465,7 @@ async fn apply(
             &mut tx,
             state,
             form.workspace_id,
+            form.id,
             contact_id,
             list_id,
             email,
@@ -577,6 +578,7 @@ async fn enqueue_confirmation(
     tx: &mut PgConnection,
     state: &AppState,
     workspace_id: Uuid,
+    form_id: Uuid,
     contact_id: Uuid,
     list_id: Uuid,
     email: &str,
@@ -590,10 +592,10 @@ async fn enqueue_confirmation(
             list_id: Some(list_id),
             issued_at: Utc::now().timestamp(),
             nonce: Uuid::now_v7().to_string(),
-            // M1d has one key and nothing to attribute a link to. Both absent, so the payload is
-            // the shape every link issued before these fields existed already had.
+            // One key, so no key id. The form is what the link answers, so the confirmation is
+            // logged against it and a flow whose trigger is that form sees double opt-in joins.
             kid: None,
-            ref_id: None,
+            ref_id: Some(form_id),
         },
     );
     let cutoff = Utc::now() - chrono::Duration::minutes(RESEND_AFTER_MINUTES);

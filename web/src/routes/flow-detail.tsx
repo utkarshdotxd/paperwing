@@ -197,6 +197,11 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
           </span>
         </div>
       </div>
+      {flow.attention ? (
+        <Alert>
+          An email in this flow stopped sending: {flow.attention}. Resume sends it again once that is put right.
+        </Alert>
+      ) : null}
       {flow.published_version != null && flow.changed_since_publish ? (
         <p className="mt-2 text-fg-muted">The draft has changes that are not published yet.</p>
       ) : null}
@@ -217,7 +222,7 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
             Pause
           </Button>
         ) : null}
-        {canRun && flow.status === "paused" ? (
+        {canRun && (flow.status === "paused" || (flow.status === "live" && flow.attention)) ? (
           <Button onClick={() => change.mutate("resume")} busy={change.isPending}>
             Resume
           </Button>

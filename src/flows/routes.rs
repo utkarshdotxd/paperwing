@@ -109,6 +109,8 @@ pub struct Flow {
     pub published_version: Option<i32>,
     /// The draft differs from the published version (or there is a draft only).
     pub changed_since_publish: bool,
+    /// Why one of its emails stopped sending on its own, when one did. Resume sends it again.
+    pub attention: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -258,6 +260,16 @@ async fn detail(db: &PgPool, row: Row) -> ApiResult<Flow> {
             serde_json::to_value(draft).ok().as_ref() != Some(stored)
         }
     };
+    let attention: Option<String> = sqlx::query_scalar(
+        "select pause_reason from campaigns
+          where flow_id = $1 and state = 'paused' and pause_reason is distinct from $2
+          order by updated_at desc limit 1",
+    )
+    .bind(row.id)
+    .bind(PAUSED_BY_FLOW)
+    .fetch_optional(db)
+    .await?
+    .flatten();
     Ok(Flow {
         id: row.id,
         name: row.name,
@@ -272,6 +284,7 @@ async fn detail(db: &PgPool, row: Row) -> ApiResult<Flow> {
         steps: row.steps.0,
         published_version: published.map(|(v, _)| v),
         changed_since_publish: changed,
+        attention,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -752,6 +765,8 @@ pub async fn publish_flow(
         }
     }
     errors.extend(check_shape(&row.steps.0));
+    errors.extend(check_sender(&row));
+    errors.extend(check_chosen(&row));
     let Some(snapshot) = row.snapshot().filter(|_| errors.is_empty()) else {
         return Err(ApiError::Validation(errors));
     };
@@ -764,66 +779,11 @@ pub async fn publish_flow(
     // broken one is refused here, with its step, and not when the first contact reaches it.
     let mut made: Vec<(String, Uuid)> = Vec::new();
     let mut errors = Vec::new();
-    for (s, _) in walk(&snapshot.steps) {
-        let Step::SendEmail {
-            id: step,
-            subject,
-            template_id,
-            from_name,
-        } = s
-        else {
-            continue;
-        };
-        let campaign_id = Uuid::now_v7();
-        let variants = vec![Variant {
-            subject: subject.clone(),
-            template_id: *template_id,
-            from_name: from_name.clone(),
-        }];
-        sqlx::query(
-            "insert into campaigns (id, workspace_id, name, state, list_ids, sending_domain_id,
-                                    from_local_part, from_name, reply_to, variants, flow_id)
-             values ($1, $2, $3, 'draft', array[$4]::uuid[], $5, $6, $7, $8, $9, $10)",
-        )
-        .bind(campaign_id)
-        .bind(ws)
-        .bind(
-            format!("{}: {step}", row.name)
-                .chars()
-                .take(200)
-                .collect::<String>(),
-        )
-        .bind(snapshot.list_id)
-        .bind(snapshot.sending_domain_id)
-        .bind(&snapshot.from_local_part)
-        .bind(&snapshot.from_name)
-        .bind(&snapshot.reply_to)
-        .bind(Js(&variants))
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
-        made.push((step.clone(), campaign_id));
-        let campaign = campaign::load(&state.pool, ws, campaign_id).await?;
-        match campaign::prepare(&state.pool, &state.config.public_url, &campaign).await {
-            Ok(frozen) => {
-                let frozen = serde_json::to_value(&frozen).map_err(anyhow::Error::from)?;
-                sqlx::query("update campaigns set frozen = $2 where id = $1")
-                    .bind(campaign_id)
-                    .bind(frozen)
-                    .execute(&state.pool)
-                    .await?;
-            }
-            Err(Refusal::Internal(e)) => {
-                discard(&state.pool, &made).await;
-                return Err(anyhow::anyhow!(e).into());
-            }
-            Err(refusal) => {
-                errors.push(FieldError::new(
-                    format!("steps[{step}]"),
-                    refusal.to_string(),
-                ));
-            }
-        }
+    if let Err(e) =
+        make_campaigns(&state, ws, id, &row.name, &snapshot, &mut made, &mut errors).await
+    {
+        discard(&state.pool, &made).await;
+        return Err(e);
     }
     if !errors.is_empty() {
         discard(&state.pool, &made).await;
@@ -854,6 +814,177 @@ pub async fn publish_flow(
         version,
         flow: detail(&state.pool, row).await?,
     }))
+}
+
+/// A pick the builder left empty is saved as the nil id; publishing says which one to make.
+fn check_chosen(row: &Row) -> Vec<FieldError> {
+    let mut errors = Vec::new();
+    let nil = |id: &Uuid| id.is_nil();
+    let unchosen = match row.trigger.as_ref().map(|t| &t.0) {
+        Some(Trigger::ListJoined { list_id: id })
+        | Some(Trigger::TagAdded { tag_id: id })
+        | Some(Trigger::FormSubmitted { form_id: id })
+        | Some(Trigger::LinkClicked {
+            campaign_id: id, ..
+        }) => nil(id),
+        _ => false,
+    };
+    if unchosen {
+        errors.push(FieldError::new("trigger", "choose what starts the flow"));
+    }
+    for (s, _) in walk(&row.steps.0) {
+        let missing = match s {
+            Step::SendEmail {
+                template_id: id, ..
+            }
+            | Step::AddTag { tag_id: id, .. }
+            | Step::RemoveTag { tag_id: id, .. }
+            | Step::Branch {
+                condition: Condition::HasTag { tag_id: id },
+                ..
+            } => nil(id),
+            _ => false,
+        };
+        if missing {
+            errors.push(FieldError::new(format!("steps[{}]", s.id()), "choose one"));
+        }
+    }
+    errors
+}
+
+/// The same rules a campaign's sender and subjects meet, so a flow cannot be published with what a
+/// campaign would refuse.
+fn check_sender(row: &Row) -> Vec<FieldError> {
+    use crate::campaign::routes::{address_ok, display_name, dot_atom};
+    let mut errors = Vec::new();
+    if let Some(local) = row.from_local_part.as_deref().filter(|l| !l.is_empty())
+        && !(dot_atom(local) && address_ok(&format!("{local}@example.com")))
+    {
+        errors.push(FieldError::new(
+            "from_local_part",
+            "must be the part of an address before the @: letters, digits and . _ + - with no \
+             leading, trailing or doubled dot",
+        ));
+    }
+    if let Some(name) = &row.from_name
+        && display_name(name).is_none()
+    {
+        errors.push(FieldError::new(
+            "from_name",
+            "must be 1-100 characters with no control characters",
+        ));
+    }
+    if let Some(r) = &row.reply_to
+        && !address_ok(r.trim())
+    {
+        errors.push(FieldError::new("reply_to", "must be an email address"));
+    }
+    for (s, _) in walk(&row.steps.0) {
+        let Step::SendEmail {
+            id,
+            subject,
+            from_name,
+            ..
+        } = s
+        else {
+            continue;
+        };
+        let subject = subject.trim();
+        if subject.is_empty() || subject.chars().count() > 300 {
+            errors.push(FieldError::new(
+                format!("steps[{id}]"),
+                "the subject must be 1-300 characters",
+            ));
+        } else if subject.chars().any(char::is_control) {
+            errors.push(FieldError::new(
+                format!("steps[{id}]"),
+                "the subject cannot hold a line break or any other control character",
+            ));
+        }
+        if let Some(name) = from_name
+            && display_name(name).is_none()
+        {
+            errors.push(FieldError::new(
+                format!("steps[{id}]"),
+                "the sender name must be 1-100 characters with no control characters",
+            ));
+        }
+    }
+    errors
+}
+
+/// One hidden, frozen campaign per email step. What is made so far is in `made` even when this
+/// fails, so the caller can drop it.
+async fn make_campaigns(
+    state: &AppState,
+    ws: Uuid,
+    id: Uuid,
+    flow_name: &str,
+    snapshot: &Snapshot,
+    made: &mut Vec<(String, Uuid)>,
+    errors: &mut Vec<FieldError>,
+) -> ApiResult<()> {
+    for (s, _) in walk(&snapshot.steps) {
+        let Step::SendEmail {
+            id: step,
+            subject,
+            template_id,
+            from_name,
+        } = s
+        else {
+            continue;
+        };
+        let campaign_id = Uuid::now_v7();
+        let variants = vec![Variant {
+            subject: subject.clone(),
+            template_id: *template_id,
+            from_name: from_name.clone(),
+        }];
+        sqlx::query(
+            "insert into campaigns (id, workspace_id, name, state, list_ids, sending_domain_id,
+                                    from_local_part, from_name, reply_to, variants, flow_id)
+             values ($1, $2, $3, 'draft', array[$4]::uuid[], $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(campaign_id)
+        .bind(ws)
+        .bind(
+            format!("{}: {step}", flow_name)
+                .chars()
+                .take(200)
+                .collect::<String>(),
+        )
+        .bind(snapshot.list_id)
+        .bind(snapshot.sending_domain_id)
+        .bind(&snapshot.from_local_part)
+        .bind(&snapshot.from_name)
+        .bind(&snapshot.reply_to)
+        .bind(Js(&variants))
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+        made.push((step.clone(), campaign_id));
+        let campaign = campaign::load_any(&state.pool, ws, campaign_id).await?;
+        match campaign::prepare(&state.pool, &state.config.public_url, &campaign).await {
+            Ok(frozen) => {
+                let frozen = serde_json::to_value(&frozen).map_err(anyhow::Error::from)?;
+                sqlx::query("update campaigns set frozen = $2 where id = $1")
+                    .bind(campaign_id)
+                    .bind(frozen)
+                    .execute(&state.pool)
+                    .await?;
+            }
+            Err(Refusal::Internal(e)) => {
+                return Err(anyhow::anyhow!(e).into());
+            }
+            Err(refusal) => {
+                errors.push(FieldError::new(
+                    format!("steps[{step}]"),
+                    refusal.to_string(),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Drops the unlaunched campaigns a refused or failed publish made. They hold no messages.
@@ -901,6 +1032,16 @@ async fn commit(
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
+    // A new trigger watches from now: what matched the old one is not the new one's past.
+    let previous: Option<Value> = sqlx::query_scalar(
+        "select snapshot -> 'trigger' from flow_versions
+          where flow_id = $1 order by version desc limit 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let trigger_changed =
+        previous.as_ref() != serde_json::to_value(&snapshot.trigger).ok().as_ref();
     let published_by = match principal.actor() {
         audit::Actor::User(u) => Some(u),
         _ => None,
@@ -937,20 +1078,19 @@ async fn commit(
     .bind(&ids)
     .execute(&mut *tx)
     .await?;
-    // A paused flow that is published runs again, so the emails of the runs already in it go too.
+    // A published flow runs, so the emails of the runs already in it go too, whoever paused them.
     sqlx::query(
         "update campaigns set state = 'sending', pause_reason = null, updated_at = now()
-          where flow_id = $1 and state = 'paused' and pause_reason = $2",
+          where flow_id = $1 and state = 'paused'",
     )
     .bind(id)
-    .bind(PAUSED_BY_FLOW)
     .execute(&mut *tx)
     .await?;
     // The first publish starts the watch now; a flow that was live keeps its place, a paused one
     // does not go back for what happened while it was paused.
     sqlx::query(
         "update flows set status = 'live', published_version_id = $3, updated_at = now(),
-                scan_cursor = case when status = 'live' and $4 then scan_cursor
+                scan_cursor = case when status = 'live' and $4 and not $5 then scan_cursor
                                    else now() + interval '60 seconds' end
           where workspace_id = $1 and id = $2",
     )
@@ -958,6 +1098,7 @@ async fn commit(
     .bind(id)
     .bind(version_id)
     .bind(had_cursor)
+    .bind(trigger_changed)
     .execute(&mut *tx)
     .await?;
     audit_flow(
@@ -1040,7 +1181,7 @@ pub async fn pause_flow(
         (status = 200, description = "Runs move again. What happened while it was paused does not let anyone in.", body = Flow),
         (status = 403, description = "insufficient-role: this takes admin"),
         (status = 404, description = "not a member, or no such flow in this workspace"),
-        (status = 409, description = "flow-state: only a paused flow resumes"),
+        (status = 409, description = "flow-state: only a live or paused flow resumes"),
     ),
 )]
 pub async fn resume_flow(
@@ -1051,27 +1192,29 @@ pub async fn resume_flow(
 ) -> ApiResult<Json<Flow>> {
     authorize(&state.pool, &principal, ws, Role::Admin).await?;
     let mut tx = state.pool.begin().await?;
+    // A live flow resumes too: that is how an email paused on its own (see `attention`) goes again.
     lock_in(
         &mut tx,
         ws,
         id,
-        &["paused"],
-        "only a paused flow can be resumed",
+        &["live", "paused"],
+        "only a live or paused flow can be resumed",
     )
     .await?;
     sqlx::query(
-        "update flows set status = 'live', scan_cursor = now() + interval '60 seconds',
-                updated_at = now() where id = $1",
+        "update flows set status = 'live', updated_at = now(),
+                scan_cursor = case when status = 'paused' then now() + interval '60 seconds'
+                                   else scan_cursor end
+          where id = $1",
     )
     .bind(id)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
         "update campaigns set state = 'sending', pause_reason = null, updated_at = now()
-          where flow_id = $1 and state = 'paused' and pause_reason = $2",
+          where flow_id = $1 and state = 'paused'",
     )
     .bind(id)
-    .bind(PAUSED_BY_FLOW)
     .execute(&mut *tx)
     .await?;
     audit_flow(

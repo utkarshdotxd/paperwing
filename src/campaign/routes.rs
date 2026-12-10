@@ -366,7 +366,7 @@ impl Fields {
 }
 
 /// RFC 5322 `dot-atom`: atext runs joined by single dots. Held to 64 bytes, the SMTP limit.
-fn dot_atom(s: &str) -> bool {
+pub(crate) fn dot_atom(s: &str) -> bool {
     const ATEXT: &[u8] = b"!#$%&'*+-/=?^_`{|}~";
     s.len() <= 64
         && s.split('.').all(|part| {
@@ -377,11 +377,11 @@ fn dot_atom(s: &str) -> bool {
         })
 }
 
-fn address_ok(s: &str) -> bool {
+pub(crate) fn address_ok(s: &str) -> bool {
     s.len() <= 254 && s.is_ascii() && lettre::Address::from_str(s).is_ok()
 }
 
-fn display_name(raw: &str) -> Option<String> {
+pub(crate) fn display_name(raw: &str) -> Option<String> {
     let name = raw.trim();
     ((1..=100).contains(&name.chars().count()) && !name.chars().any(char::is_control))
         .then(|| name.to_owned())

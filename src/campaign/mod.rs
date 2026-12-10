@@ -143,9 +143,23 @@ macro_rules! columns {
     };
 }
 
-/// The campaign, or `404` if it is not in this workspace. Every route reads it through here, so
-/// another workspace's id is a 404 before anything else is looked at.
+/// The broadcast campaign, or `404` if it is not in this workspace or is a flow's hidden one. Every
+/// campaign route reads it through here, so another workspace's id is a 404 before anything else is
+/// looked at, and a flow's email cannot be paused, resumed or launched as if it were a broadcast.
 pub async fn load(db: impl PgExecutor<'_>, ws: Uuid, id: Uuid) -> ApiResult<Campaign> {
+    Ok(sqlx::query_as::<_, Campaign>(concat!(
+        "select ",
+        columns!(),
+        " from campaigns where workspace_id = $1 and id = $2 and flow_id is null"
+    ))
+    .bind(ws)
+    .bind(id)
+    .fetch_one(db)
+    .await?)
+}
+
+/// [`load`], but a flow's hidden campaign too. Only the flow code asks for this.
+pub async fn load_any(db: impl PgExecutor<'_>, ws: Uuid, id: Uuid) -> ApiResult<Campaign> {
     Ok(sqlx::query_as::<_, Campaign>(concat!(
         "select ",
         columns!(),

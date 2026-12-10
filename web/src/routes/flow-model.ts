@@ -46,6 +46,13 @@ export const TRIGGER_LABEL: Record<Trigger["kind"], string> = {
 
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+const NIL = "00000000-0000-0000-0000-000000000000";
+
+/** The server keeps a pick not yet made as the nil id; the builder shows it as `""`. */
+function blankNil<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v), (_k, x) => (x === NIL ? "" : x)) as T;
+}
+
 /** The draft as the PUT takes it. */
 export function toInput(f: Flow): FlowInput {
   return {
@@ -55,9 +62,9 @@ export function toInput(f: Flow): FlowInput {
     from_local_part: f.from_local_part ?? null,
     from_name: f.from_name ?? null,
     reply_to: f.reply_to ?? null,
-    trigger: f.trigger ?? null,
+    trigger: blankNil(f.trigger ?? null),
     reentry: f.reentry,
-    steps: f.steps,
+    steps: blankNil(f.steps),
   };
 }
 

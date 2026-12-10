@@ -5094,7 +5094,7 @@
             "description": "not a member, or no such flow in this workspace"
           },
           "409": {
-            "description": "flow-state: only a paused flow resumes"
+            "description": "flow-state: only a live or paused flow resumes"
           }
         }
       }
@@ -10097,6 +10097,13 @@
           "updated_at"
         ],
         "properties": {
+          "attention": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why one of its emails stopped sending on its own, when one did. Resume sends it again."
+          },
           "changed_since_publish": {
             "type": "boolean",
             "description": "The draft differs from the published version (or there is a draft only)."

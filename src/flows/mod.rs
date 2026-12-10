@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -15,6 +15,17 @@ use crate::error::FieldError;
 pub mod engine;
 pub mod routes;
 pub mod wait;
+
+/// A draft may have a pick not made yet: the builder sends `""`, kept as the nil id so the draft
+/// saves, and publishing refuses it with a message that says to choose one.
+fn uuid_or_blank<'de, D: Deserializer<'de>>(d: D) -> Result<Uuid, D::Error> {
+    let s = String::deserialize(d)?;
+    if s.is_empty() {
+        Ok(Uuid::nil())
+    } else {
+        Uuid::parse_str(&s).map_err(D::Error::custom)
+    }
+}
 
 /// The most steps a flow may have, branches included.
 pub const MAX_STEPS: usize = 50;
@@ -26,29 +37,28 @@ pub const MAX_DEPTH: usize = 5;
 pub enum Trigger {
     /// Subscribed to a list (after confirming, for a double opt-in list).
     ListJoined {
+        #[serde(deserialize_with = "uuid_or_blank")]
         list_id: Uuid,
     },
     TagAdded {
+        #[serde(deserialize_with = "uuid_or_blank")]
         tag_id: Uuid,
     },
     FormSubmitted {
+        #[serde(deserialize_with = "uuid_or_blank")]
         form_id: Uuid,
     },
     /// Clicked a link in a campaign: any link, or the one at `link` (0-based).
     LinkClicked {
+        #[serde(deserialize_with = "uuid_or_blank")]
         campaign_id: Uuid,
         link: Option<i32>,
     },
     /// `POST /flow-events` with this name.
-    ApiEvent {
-        name: String,
-    },
+    ApiEvent { name: String },
     /// A date field plus an offset in days (negative: before), at the start of that day in the
     /// contact's time zone, or the workspace's.
-    Date {
-        field_key: String,
-        offset_days: i32,
-    },
+    Date { field_key: String, offset_days: i32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -93,6 +103,7 @@ pub enum Wait {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Condition {
     HasTag {
+        #[serde(deserialize_with = "uuid_or_blank")]
         tag_id: Uuid,
     },
     FieldEquals {
@@ -118,6 +129,7 @@ pub enum Step {
     SendEmail {
         id: String,
         subject: String,
+        #[serde(deserialize_with = "uuid_or_blank")]
         template_id: Uuid,
         from_name: Option<String>,
     },
@@ -132,10 +144,12 @@ pub enum Step {
     },
     AddTag {
         id: String,
+        #[serde(deserialize_with = "uuid_or_blank")]
         tag_id: Uuid,
     },
     RemoveTag {
         id: String,
+        #[serde(deserialize_with = "uuid_or_blank")]
         tag_id: Uuid,
     },
     UpdateField {

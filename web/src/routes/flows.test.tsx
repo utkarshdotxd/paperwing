@@ -267,3 +267,35 @@ test("the builder has no accessibility violations", async ({ page, app }) => {
   await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("an email that stopped on its own is flagged and a live flow can be resumed", async ({ page, app }) => {
+  const seen = await open(
+    page,
+    app,
+    "admin",
+    flow({ status: "live", published_version: 1, changed_since_publish: false, attention: "the domain failed its checks" }),
+    undefined,
+    async (p, s) => {
+      await p.route(new RegExp(`/api/v1/workspaces/[^/]+/flows/${FLOW}/resume$`), (route) => {
+        s.posts.push("resume");
+        return route.fulfill({ json: flow({ status: "live", published_version: 1, changed_since_publish: false }) });
+      });
+    },
+  );
+  await expect(page.getByText(/stopped sending: the domain failed its checks/)).toBeVisible();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByText(/stopped sending/)).toHaveCount(0);
+  expect(seen.posts).toEqual(["resume"]);
+});
+
+test("a pick the server holds as the nil id shows as not chosen and is not a change", async ({ page, app }) => {
+  const NIL = "00000000-0000-0000-0000-000000000000";
+  await open(
+    page,
+    app,
+    "admin",
+    flow({ steps: [{ type: "add_tag", id: "step-1", tag_id: NIL }], trigger: { kind: "tag_added", tag_id: NIL } }),
+  );
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
+});
