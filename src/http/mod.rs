@@ -27,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .merge(crate::suppressions::routes::routes())
         .merge(crate::relay::routes::routes())
         .merge(crate::feedback::routes::routes())
+        .merge(crate::safety::routes::routes())
         .merge(crate::sending_domains::routes::routes())
         .merge(crate::template::routes::routes())
         .merge(crate::brand::routes::routes())

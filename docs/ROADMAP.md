@@ -21,7 +21,9 @@ something usable that is merged to `main`.
 | **M2d** Tracking (launch cut) | Open and click tracking, send-time hard bounces into suppression, a campaign report, and a local run package | **Done** 27 Nov. Tracking switches and custom tracking domains move to a later slice. |
 | **Report v2** Campaign results | Rates and total opens, opens over time, who opened, clicked, bounced or unsubscribed (with a CSV for admins), clicks per link, recipient domains, and opens, clicks and unsubscribes on the campaign list | **Done** 9 Dec |
 | **M3a** Feedback intake | Late bounces and spam complaints read from the OCI relay by the worker, into suppression and the campaign report, with an admin screen for feedback sources | **Built** 9 Dec, in review. Not deployed: real polling needs egress from the cluster and a live check against OCI. |
-| **M3b–c** Feedback loop, rest | Automatic pause on bad signals, bot filtering, device and location analytics, running totals, automatic A/B winner | Estimate mid December |
+| **M3b** Safety net | Campaigns pause by themselves, once, when spam complaints or hard bounces pass the workspace's limits (default 0.3% and 5%, over at least 1,000 sent), with a reason on the campaign and an in-app notice; limits screen | **Built** 10 Dec. Email and webhook notices need a system sender (M5). |
+| **M3c** Bot filtering | Scanner user agents and clicks within 3 seconds of the send are set aside and reported apart | **Built** 10 Dec. Apple Mail privacy opens and a honeypot link are not done. |
+| **M3d** Feedback loop, rest | Device and location analytics, running totals, automatic A/B winner | Estimate mid December |
 | **M4** Automation | Flow builder, automation engine, triggers and steps, versioning | Estimate late December. This is the largest milestone. |
 | **M5** Platform | Complete API, bulk endpoints, transactional sends, outgoing webhooks | Estimate early January |
 | **M6** Migration | Interspire and listmonk importers. Our first brand moves over. | Estimate early-to-mid January |

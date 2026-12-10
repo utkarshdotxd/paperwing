@@ -5447,6 +5447,69 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/notices": {
+      "get": {
+        "tags": [
+          "crate::safety::routes"
+        ],
+        "operationId": "list_notices",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest notices and how many are unread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/notices/read": {
+      "post": {
+        "tags": [
+          "crate::safety::routes"
+        ],
+        "operationId": "read_notices",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Every notice is marked read"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/relays": {
       "get": {
         "tags": [
@@ -5698,6 +5761,90 @@
           },
           "422": {
             "description": "an invalid field, an explicit null for a field that cannot be cleared, or an unknown field"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/safety": {
+      "get": {
+        "tags": [
+          "crate::safety::routes"
+        ],
+        "operationId": "get_safety",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The limits, or the defaults when none were set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Safety"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::safety::routes"
+        ],
+        "operationId": "put_safety",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Safety"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Safety"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: the limits take admin"
+          },
+          "404": {
+            "description": "not a member, or no such workspace"
+          },
+          "422": {
+            "description": "a limit out of range"
           }
         }
       }
@@ -7733,6 +7880,8 @@
           "late_hard_bounces",
           "soft_bounces",
           "complaints",
+          "filtered_opens",
+          "filtered_clicks",
           "feedback_collected",
           "unique_opens",
           "unique_clicks",
@@ -7790,6 +7939,15 @@
           "feedback_collected": {
             "type": "boolean",
             "description": "Whether a feedback source reads this workspace's relay: an enabled one that has read\nsuccessfully at least once. When `false`, late bounces and complaints are unknown, and the\nscreen says \"not collected\" and not 0."
+          },
+          "filtered_clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "filtered_opens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Opens and clicks made by security scanners and link checkers, set aside: they are in no\nother figure here (M3c)."
           },
           "finished_at": {
             "type": [
@@ -10327,6 +10485,71 @@
           }
         }
       },
+      "Notice": {
+        "type": "object",
+        "description": "One thing the product tells the workspace.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`campaign_auto_paused`."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Notices": {
+        "type": "object",
+        "required": [
+          "data",
+          "unread"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "description": "Newest first, at most 50."
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Page_ApiKeySummary": {
         "type": "object",
         "required": [
@@ -12379,6 +12602,38 @@
             }
           }
         ]
+      },
+      "Safety": {
+        "type": "object",
+        "description": "The limits that stop a campaign. Percent of the messages sent.",
+        "required": [
+          "auto_pause",
+          "min_sample",
+          "max_complaint_rate",
+          "max_hard_bounce_rate"
+        ],
+        "properties": {
+          "auto_pause": {
+            "type": "boolean",
+            "description": "`false` turns the automatic pause off; the report still shows the rates."
+          },
+          "max_complaint_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent. Over it, the campaign is paused. Above 0, at most 100."
+          },
+          "max_hard_bounce_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent of the addresses mailed that bounced for good."
+          },
+          "min_sample": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rates are judged only over this many messages sent or more. 100 to 1,000,000."
+          }
+        },
+        "additionalProperties": false
       },
       "ScheduleMode": {
         "type": "string",

@@ -699,6 +699,7 @@ pub async fn run_loops(
         messages.run_until(until()),
         send::refresh_until(&states, &pool, until()),
         crate::feedback::poll::run_until(&pool, &secrets, until()),
+        crate::safety::run_until(&pool, until()),
         async {
             shutdown.await;
             let _ = stop.send(());

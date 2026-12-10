@@ -166,3 +166,10 @@ test("the_complaints_tab_says_not_collected_and_not_nobody_when_no_source_reads"
   await expect(page.getByText("Spam complaints are not collected for this campaign")).toBeVisible();
   await expect(page.getByText("Nobody has reported this campaign as spam.")).toHaveCount(0);
 });
+
+test("what scanners did is shown apart and is in no other figure", async ({ page, app }) => {
+  const c = launched();
+  await openReport(page, app, { reports: { [c.id]: { ...REPORT, filtered_opens: 12, filtered_clicks: 30 } } }, c);
+  await expect(dd(page, "Opens and clicks by scanners, set aside")).toHaveText("12 and 30");
+  await expect(dd(page, "Opened (approximate)")).toHaveText("41");
+});

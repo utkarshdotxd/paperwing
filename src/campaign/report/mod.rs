@@ -35,6 +35,10 @@ pub struct CampaignReport {
     pub soft_bounces: i64,
     /// Messages the recipient reported as spam.
     pub complaints: i64,
+    /// Opens and clicks made by security scanners and link checkers, set aside: they are in no
+    /// other figure here (M3c).
+    pub filtered_opens: i64,
+    pub filtered_clicks: i64,
     /// `bounced` over `sent` plus the messages that bounced at send time (those are not in `sent`);
     /// `None` when nothing was attempted.
     pub bounce_rate: Option<f64>,
@@ -112,6 +116,8 @@ struct VariantRow {
     late_hard: i64,
     soft: i64,
     complaints: i64,
+    bot_opens: i64,
+    bot_clicks: i64,
 }
 
 pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
@@ -128,7 +134,9 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
                     total_opens,
                 count(*) filter (where status = 'sent' and bounce_class = 'hard') late_hard,
                 count(*) filter (where status = 'sent' and bounce_class = 'soft') soft,
-                count(*) filter (where complained_at is not null) complaints
+                count(*) filter (where complained_at is not null) complaints,
+                coalesce(sum(bot_opens), 0)::bigint bot_opens,
+                coalesce(sum(bot_clicks), 0)::bigint bot_clicks
          from messages where workspace_id = $1 and campaign_id = $2
          group by variant order by variant",
     )
@@ -139,6 +147,8 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
     let late_hard_bounces: i64 = per_variant.iter().map(|r| r.late_hard).sum();
     let soft_bounces: i64 = per_variant.iter().map(|r| r.soft).sum();
     let complaints: i64 = per_variant.iter().map(|r| r.complaints).sum();
+    let filtered_opens: i64 = per_variant.iter().map(|r| r.bot_opens).sum();
+    let filtered_clicks: i64 = per_variant.iter().map(|r| r.bot_clicks).sum();
     let variants: Vec<VariantReport> = per_variant
         .into_iter()
         .map(|r| VariantReport {
@@ -230,6 +240,8 @@ pub async fn report(db: &PgPool, c: &Campaign) -> sqlx::Result<CampaignReport> {
         late_hard_bounces,
         soft_bounces,
         complaints,
+        filtered_opens,
+        filtered_clicks,
         bounce_rate: rate(bounced, c.sent + c.bounced),
         complaint_rate: if feedback_collected {
             rate(complaints, c.sent)

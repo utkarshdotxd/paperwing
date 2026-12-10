@@ -493,3 +493,111 @@ async fn an_erased_contacts_message_still_redirects_and_keeps_only_ids(pool: PgP
         assert!(!row.contains('@'), "a stored row carries an address: {row}");
     }
 }
+
+// ---- M3c: what a machine does is set aside --------------------------------------------------------
+
+const SAFELINKS: &str = "Mozilla/5.0 (Windows NT 10.0) Microsoft Outlook SafeLinks Protection";
+const BROWSER: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Mobile/15E148";
+
+async fn bots(f: &Fx, m: Uuid) -> (i32, i32) {
+    sqlx::query_as("select bot_opens, bot_clicks from messages where id = $1")
+        .bind(m)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn a_scanners_click_still_redirects_but_counts_nowhere_but_the_set_aside_figure(
+    pool: PgPool,
+) {
+    let f = fx(&pool).await;
+    let c = f.campaign(&[&["https://a.test/"]]).await;
+    let (m, t) = f.message(c, 0).await;
+    let r = f
+        .app
+        .server
+        .get(&format!("/l/{t}/0"))
+        .add_header("user-agent", SAFELINKS)
+        .await;
+    r.assert_status(StatusCode::FOUND);
+    assert_eq!(r.header("location"), "https://a.test/");
+    assert_eq!(
+        f.marks(m).await,
+        Marks {
+            opens: 0,
+            clicks: 0,
+            opened_at: None,
+            clicked_at: None
+        },
+        "a scanner neither opened nor clicked"
+    );
+    assert!(f.link_clicks(m).await.is_empty());
+    assert_eq!(bots(&f, m).await, (0, 1));
+
+    // The person who then really clicks is counted as before.
+    f.app
+        .server
+        .get(&format!("/l/{t}/0"))
+        .add_header("user-agent", BROWSER)
+        .await
+        .assert_status(StatusCode::FOUND);
+    assert_eq!(f.marks(m).await.clicks, 1);
+    assert_eq!(f.link_clicks(m).await, vec![(0, 1)]);
+    assert_eq!(bots(&f, m).await, (0, 1));
+}
+
+#[sqlx::test]
+async fn a_scanners_open_is_set_aside_and_an_image_proxys_is_not(pool: PgPool) {
+    let f = fx(&pool).await;
+    let c = f.campaign(&[&["https://a.test/"]]).await;
+    let (m, t) = f.message(c, 0).await;
+    f.app
+        .server
+        .get(&format!("/o/{t}"))
+        .add_header("user-agent", "BarracudaCentral/1.0")
+        .await
+        .assert_status_ok();
+    assert_eq!((f.marks(m).await.opens, bots(&f, m).await), (0, (1, 0)));
+    f.app
+        .server
+        .get(&format!("/o/{t}"))
+        .add_header("user-agent", "Mozilla/5.0 (via ggpht.com GoogleImageProxy)")
+        .await
+        .assert_status_ok();
+    assert_eq!((f.marks(m).await.opens, bots(&f, m).await), (1, (1, 0)));
+}
+
+#[sqlx::test]
+async fn a_click_within_three_seconds_of_the_send_is_not_a_person(pool: PgPool) {
+    let f = fx(&pool).await;
+    let c = f.campaign(&[&["https://a.test/"]]).await;
+    let (quick, tq) = f.message(c, 0).await;
+    let (slow, ts) = f.message(c, 0).await;
+    sqlx::query("update messages set sent_at = now() where id = $1")
+        .bind(quick)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update messages set sent_at = now() - interval '1 minute' where id = $1")
+        .bind(slow)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for t in [&tq, &ts] {
+        f.app
+            .server
+            .get(&format!("/l/{t}/0"))
+            .add_header("user-agent", BROWSER)
+            .await
+            .assert_status(StatusCode::FOUND);
+    }
+    assert_eq!(
+        (f.marks(quick).await.clicks, bots(&f, quick).await),
+        (0, (0, 1))
+    );
+    assert_eq!(
+        (f.marks(slow).await.clicks, bots(&f, slow).await),
+        (1, (0, 0))
+    );
+}

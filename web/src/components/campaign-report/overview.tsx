@@ -17,6 +17,7 @@ export function Overview({ report: r }: { report: Report }) {
     ["Soft bounces (temporary)", r.feedback_collected ? r.soft_bounces : NOT_COLLECTED],
     ["Reported as spam", r.feedback_collected ? r.complaints : NOT_COLLECTED],
     ["Spam complaint rate", r.feedback_collected ? percent(r.complaint_rate) : NOT_COLLECTED],
+    ["Opens and clicks by scanners, set aside", `${r.filtered_opens} and ${r.filtered_clicks}`],
     ["Opened (approximate)", r.unique_opens],
     ["Total opens", r.total_opens],
     ["Open rate", percent(r.open_rate)],

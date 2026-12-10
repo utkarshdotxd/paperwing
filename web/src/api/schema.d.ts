@@ -1385,6 +1385,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_notices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/notices/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["read_notices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/relays": {
         parameters: {
             query?: never;
@@ -1417,6 +1449,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_relay"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/safety": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_safety"];
+        put: operations["put_safety"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/segments": {
@@ -1999,6 +2047,14 @@ export interface components {
              *     screen says "not collected" and not 0.
              */
             feedback_collected: boolean;
+            /** Format: int64 */
+            filtered_clicks: number;
+            /**
+             * Format: int64
+             * @description Opens and clicks made by security scanners and link checkers, set aside: they are in no
+             *     other figure here (M3c).
+             */
+            filtered_opens: number;
             /** Format: date-time */
             finished_at?: string | null;
             /**
@@ -3054,6 +3110,27 @@ export interface components {
             /** @description An IANA zone such as `Europe/London`; defaults to `UTC`. */
             timezone?: string | null;
         };
+        /** @description One thing the product tells the workspace. */
+        Notice: {
+            body: string;
+            /** Format: uuid */
+            campaign_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `campaign_auto_paused`. */
+            kind: string;
+            /** Format: date-time */
+            read_at?: string | null;
+            title: string;
+        };
+        Notices: {
+            /** @description Newest first, at most 50. */
+            data: components["schemas"]["Notice"][];
+            /** Format: int64 */
+            unread: number;
+        };
         Page_ApiKeySummary: {
             data: {
                 /** Format: date-time */
@@ -3796,6 +3873,26 @@ export interface components {
             source: string;
             /** @enum {string} */
             type: "Tag";
+        };
+        /** @description The limits that stop a campaign. Percent of the messages sent. */
+        Safety: {
+            /** @description `false` turns the automatic pause off; the report still shows the rates. */
+            auto_pause: boolean;
+            /**
+             * Format: double
+             * @description Percent. Over it, the campaign is paused. Above 0, at most 100.
+             */
+            max_complaint_rate: number;
+            /**
+             * Format: double
+             * @description Percent of the addresses mailed that bounced for good.
+             */
+            max_hard_bounce_rate: number;
+            /**
+             * Format: int32
+             * @description Rates are judged only over this many messages sent or more. 100 to 1,000,000.
+             */
+            min_sample: number;
         };
         /**
          * @description How `schedule_local` is read: one instant for everyone, or that wall-clock time in each
@@ -8999,6 +9096,64 @@ export interface operations {
             };
         };
     };
+    list_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest notices and how many are unread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notices"];
+                };
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every notice is marked read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_relays: {
         parameters: {
             query?: {
@@ -9211,6 +9366,84 @@ export interface operations {
                 content?: never;
             };
             /** @description an invalid field, an explicit null for a field that cannot be cleared, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_safety: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The limits, or the defaults when none were set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Safety"];
+                };
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_safety: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Safety"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Safety"];
+                };
+            };
+            /** @description insufficient-role: the limits take admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a limit out of range */
             422: {
                 headers: {
                     [name: string]: unknown;
