@@ -23,7 +23,7 @@ something usable that is merged to `main`.
 | **M3a** Feedback intake | Late bounces and spam complaints read from the OCI relay by the worker, into suppression and the campaign report, with an admin screen for feedback sources | **Built** 9 Dec, in review. Not deployed: real polling needs egress from the cluster and a live check against OCI. |
 | **M3b** Safety net | Campaigns pause by themselves, once, when spam complaints or hard bounces pass the workspace's limits (default 0.3% and 5%, over at least 1,000 sent), with a reason on the campaign and an in-app notice; limits screen | **Built** 10 Dec. Email and webhook notices need a system sender (M5). |
 | **M3c** Bot filtering | Scanner user agents and clicks within 3 seconds of the send are set aside and reported apart | **Built** 10 Dec. Apple Mail privacy opens and a honeypot link are not done. |
-| **M3d** Feedback loop, rest | Device and location analytics, running totals, automatic A/B winner | Estimate mid December |
+| **M3d** Readers and the winner | What device and mail app people opened on (Devices tab), running totals on the opens chart, and an automatic A/B winner (better open or click rate after a wait of 1 to 168 hours) | **Built** 10 Dec. Location is not done: it needs a GeoIP database. |
 | **M4** Automation | Flow builder, automation engine, triggers and steps, versioning | Estimate late December. This is the largest milestone. |
 | **M5** Platform | Complete API, bulk endpoints, transactional sends, outgoing webhooks | Estimate early January |
 | **M6** Migration | Interspire and listmonk importers. Our first brand moves over. | Estimate early-to-mid January |

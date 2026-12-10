@@ -29,6 +29,7 @@ use crate::{
     },
 };
 
+pub mod auto_winner;
 pub mod launch;
 pub mod queue;
 pub mod report;

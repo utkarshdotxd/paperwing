@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "../button";
 import { ConfirmDialog } from "../confirm-dialog";
 import type { Role } from "../../lib/roles";
+import { AutoWinner } from "./auto-winner";
 import { type Campaign, actionsFor, awaitingWinner, percent } from "../../routes/campaign-model";
 import type { CampaignSource, Res } from "../../routes/campaign-source";
 import { StateBadge, campaignProblem, campaignsKey, showInstant } from "../../routes/campaigns";
@@ -127,6 +128,7 @@ export function CampaignProgress({
               </li>
             ))}
           </ul>
+          {can.includes("winner") ? <AutoWinner ws={ws} id={c.id} /> : null}
         </Section>
       ) : c.winner !== null ? (
         <p className="mt-4">Winner: variant {c.winner + 1}.</p>

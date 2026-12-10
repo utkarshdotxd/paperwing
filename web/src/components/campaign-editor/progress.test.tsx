@@ -392,3 +392,30 @@ test("a_refusal_from_one_verb_is_not_shown_in_the_next_dialog_or_after_it_closes
   await expect(dialog).toHaveCount(0);
   expect(await page.getByRole("alert").count()).toBe(0);
 });
+
+test("an admin can turn on the automatic winner and see it on", async ({ page, app }) => {
+  const c = live({ variants: VARIANTS, ab_test_percent: 20, awaiting_winner: true, state: "paused" });
+  let saved: unknown = null;
+  await open(page, app, source(c), c);
+  await page.route(/\/campaigns\/[^/]+\/auto-winner$/, (route) => {
+    const req = route.request();
+    if (req.method() === "PUT") {
+      saved = req.postDataJSON();
+      return route.fulfill({ json: saved });
+    }
+    return route.fulfill({ json: saved });
+  });
+  const form = page.getByRole("form", { name: "Pick the winner automatically" });
+  await expect(form).toContainText("Off: you pick by hand.");
+  await form.getByLabel("Compare by").selectOption("clicks");
+  await form.getByLabel("Wait this many hours after the test was sent").fill("6");
+  await form.getByRole("button", { name: "Turn on" }).click();
+  await expect(form).toContainText("On: the better rate of clicks wins, 6 hours after the test was sent.");
+  expect(saved).toEqual({ metric: "clicks", wait_hours: 6 });
+});
+
+test("a viewer is not offered the automatic winner", async ({ page, app }) => {
+  const c = live({ variants: VARIANTS, ab_test_percent: 20, awaiting_winner: true, state: "paused" });
+  await open(page, app, source(c), c, "viewer");
+  await expect(page.getByRole("form", { name: "Pick the winner automatically" })).toHaveCount(0);
+});

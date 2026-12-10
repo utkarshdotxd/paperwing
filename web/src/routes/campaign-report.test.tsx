@@ -173,3 +173,37 @@ test("what scanners did is shown apart and is in no other figure", async ({ page
   await expect(dd(page, "Opens and clicks by scanners, set aside")).toHaveText("12 and 30");
   await expect(dd(page, "Opened (approximate)")).toHaveText("41");
 });
+
+test("the devices tab counts readers and says what it does not know", async ({ page, app }) => {
+  const c = launched();
+  await openReport(page, app, { reports: { [c.id]: REPORT } }, c, "overview");
+  // After the stub, so it answers first.
+  await page.route(/\/report\/devices$/, (route) =>
+    route.fulfill({
+      json: {
+        opened: 10,
+        unrecorded: 2,
+        devices: [{ name: "mobile", unique_opens: 6 }, { name: "desktop", unique_opens: 2 }],
+        clients: [{ name: "Apple Mail", unique_opens: 5 }, { name: "Gmail", unique_opens: 3 }],
+      },
+    }),
+  );
+  await page.getByRole("link", { name: "Devices", exact: true }).click();
+  const devices = page.getByRole("table", { name: "By device" });
+  await expect(devices).toContainText("Phone");
+  await expect(devices.getByRole("row").nth(1).getByRole("cell")).toHaveText(["6"]);
+  await expect(page.getByRole("table", { name: "By mail app or browser" })).toContainText("Apple Mail");
+  await expect(page.getByText("Not recorded: 2")).toBeVisible();
+  await expect(page.getByText("Where people are is not collected.")).toBeVisible();
+});
+
+test("running totals add each bucket to the ones before", async ({ page, app }) => {
+  const c = launched();
+  const buckets = [1, 2, 3].map((d) => ({ at: `2027-03-0${d}T00:00:00Z`, opens: d, clicks: 0 }));
+  await openReport(page, app, { reports: { [c.id]: REPORT }, timelines: { [c.id]: { bucket: "day" as const, buckets } } }, c, "opens");
+  const table = page.getByRole("table", { name: "First opens and first clicks" });
+  await expect(table.getByRole("row").nth(3)).toContainText("3");
+  await page.getByLabel("Show running totals").check();
+  const running = page.getByRole("table", { name: "Running total of first opens and first clicks" });
+  await expect(running.getByRole("row").nth(3)).toContainText("6");
+});

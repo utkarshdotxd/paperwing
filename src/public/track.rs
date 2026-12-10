@@ -23,7 +23,10 @@ use crate::{
     crypto::{secrets::Secrets, tokens},
     error::ApiResult,
     http::request_meta::RequestMeta,
-    public::page::{UNKNOWN_IP, notice, with},
+    public::{
+        page::{UNKNOWN_IP, notice, with},
+        ua,
+    },
     template::render::{UrlCheck, check_static_url},
 };
 
@@ -135,15 +138,20 @@ async fn open(
         // shortcut: one statement per open, in the request (spec §4.2.3); add an in-memory buffer
         // when §9's 5,000 req/s is measured, in M7.
         let machine = is_scanner(meta.user_agent.as_deref());
+        let (device, client) = ua::classify(meta.user_agent.as_deref());
         let recorded = sqlx::query(
             "update messages set
                 bot_opens = bot_opens + case when $2 then 1 else 0 end,
                 opens = opens + case when $2 then 0 else 1 end,
-                opened_at = case when $2 then opened_at else coalesce(opened_at, now()) end
+                opened_at = case when $2 then opened_at else coalesce(opened_at, now()) end,
+                open_device = case when $2 then open_device else coalesce(open_device, $3) end,
+                open_client = case when $2 then open_client else coalesce(open_client, $4) end
               where id = $1",
         )
         .bind(id)
         .bind(machine)
+        .bind(device)
+        .bind(client)
         .execute(&state.pool)
         .await;
         if let Err(e) = recorded {
@@ -231,6 +239,7 @@ async fn click(
     if method == Method::GET {
         // A click implies an open (spec §4.3.5): `opened_at`, never `opens`.
         let scanner = is_scanner(meta.user_agent.as_deref());
+        let (device, client) = ua::classify(meta.user_agent.as_deref());
         let recorded = sqlx::query(
             "with b as (select id, ($3 or coalesce(now() - sent_at < $4::interval, false)) as bot
                           from messages where id = $1),
@@ -240,7 +249,11 @@ async fn click(
                           clicked_at = case when b.bot then clicked_at
                                             else coalesce(clicked_at, now()) end,
                           opened_at = case when b.bot then opened_at
-                                           else coalesce(opened_at, now()) end
+                                           else coalesce(opened_at, now()) end,
+                          open_device = case when b.bot then open_device
+                                             else coalesce(open_device, $5) end,
+                          open_client = case when b.bot then open_client
+                                             else coalesce(open_client, $6) end
                          from b where messages.id = b.id
                          returning messages.workspace_id, messages.campaign_id, messages.variant, b.bot)
              insert into message_clicks (message_id, link, workspace_id, campaign_id, variant)
@@ -252,6 +265,8 @@ async fn click(
         .bind(link)
         .bind(scanner)
         .bind(TOO_QUICK)
+        .bind(device)
+        .bind(client)
         .execute(&state.pool)
         .await;
         if let Err(e) = recorded {

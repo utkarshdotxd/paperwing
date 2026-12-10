@@ -2,7 +2,7 @@
 
 import { Link } from "@tanstack/react-router";
 
-export const TABS = ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "domains"] as const;
+export const TABS = ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "devices", "domains"] as const;
 export type Tab = (typeof TABS)[number];
 
 const LABEL: Record<Tab, string> = {
@@ -12,6 +12,7 @@ const LABEL: Record<Tab, string> = {
   bounces: "Bounces",
   complaints: "Complaints",
   unsubscribes: "Unsubscribes",
+  devices: "Devices",
   domains: "Domains",
 };
 

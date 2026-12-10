@@ -177,7 +177,7 @@ test("every_populated_tab_passes_axe_in_both_themes", async ({ page, app }) => {
   await openReport(page, app, seed, c, "overview");
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
-    for (const tab of ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "domains"]) {
+    for (const tab of ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "devices", "domains"]) {
       await page.getByRole("navigation", { name: "Report sections" }).getByRole("link", { name: tab, exact: false }).first().click();
       await expect(page).toHaveURL(new RegExp(`tab=${tab}$`));
       if (tab === "opens") await expect(page.getByRole("table", { name: "First opened" })).toBeVisible();

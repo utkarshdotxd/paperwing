@@ -5,6 +5,7 @@ import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "../components/button";
+import { Devices } from "../components/campaign-report/devices";
 import { Domains } from "../components/campaign-report/domains";
 import { KindTab } from "../components/campaign-report/lists";
 import { Links } from "../components/campaign-report/links";
@@ -95,12 +96,13 @@ export default function CampaignReportPage() {
               ) : (
                 <>
                   {/* Always mounted, so its choice survives a visit to Overview or Domains. */}
-                  <div hidden={active === "overview" || active === "domains"}>
+                  <div hidden={active === "overview" || active === "domains" || active === "devices"}>
                     <RangeControl value={range} onChange={setRange} now={now} />
                   </div>
                   {active === "overview" ? <Overview report={r} /> : null}
                   {active === "domains" ? <Domains ws={ws} id={campaignId} source={source} /> : null}
-                  {active !== "overview" && active !== "domains" ? (
+                  {active === "devices" ? <Devices ws={ws} id={campaignId} /> : null}
+                  {active !== "overview" && active !== "domains" && active !== "devices" ? (
                     <>
                       {active === "opens" ? (
                         <Opens ws={ws} id={campaignId} report={r} range={range} source={source} canExport={canExport} />

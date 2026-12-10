@@ -195,7 +195,7 @@ const campaignRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/campaign-detail")),
 });
 
-const reportTabs = ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "domains"] as const;
+const reportTabs = ["overview", "opens", "links", "bounces", "complaints", "unsubscribes", "devices", "domains"] as const;
 
 // The tab is in the URL, so one can be linked; an unknown value opens the overview.
 const campaignReportRoute = createRoute({

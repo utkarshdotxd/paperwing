@@ -40,6 +40,7 @@ use super::{
     frozen_usable, load, load_frozen, prepare,
     report::{
         CampaignReport, csv,
+        devices::{ReportDevices, devices},
         domains::{ReportDomains, domains},
         recipients::{RecipientsParams, ReportRecipient, recipients, validate},
         report,
@@ -101,6 +102,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
             get(report_campaign_domains),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/devices",
+            get(report_campaign_devices),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/campaigns/{id}/preview",
@@ -826,6 +831,30 @@ pub async fn export_campaign_report_recipients(
 
 #[utoipa::path(
     get,
+    path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/devices",
+    operation_id = "report_campaign_devices",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace id"),
+        ("id" = Uuid, Path, description = "Campaign id"),
+    ),
+    responses(
+        (status = 200, body = ReportDevices),
+        (status = 404, description = "not a member, or no such campaign in this workspace"),
+        (status = 503, description = "report-too-slow: the read passed its ten second limit"),
+    ),
+)]
+pub async fn report_campaign_devices(
+    State(state): State<AppState>,
+    principal: Principal,
+    ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
+) -> ApiResult<Json<ReportDevices>> {
+    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let c = load(&state.pool, workspace_id, id).await?;
+    Ok(Json(devices(&state.pool, &c).await?))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/domains",
     operation_id = "report_campaign_domains",
     params(
@@ -1256,7 +1285,7 @@ const SCHEDULE: &str = "update campaigns set state = 'scheduled', schedule_mode 
     where workspace_id = $1 and id = $2 and state = 'draft'";
 
 /// The control job that resolves the audience (R5). `campaign_id` is a column, not payload.
-const LAUNCH_JOB: &str = "insert into jobs (id, workspace_id, kind, campaign_id, payload, run_after) \
+pub(crate) const LAUNCH_JOB: &str = "insert into jobs (id, workspace_id, kind, campaign_id, payload, run_after) \
     values ($1, $2, 'campaign_launch', $3, '{}', $4)";
 
 fn parse_local(raw: &str) -> Option<NaiveDateTime> {
@@ -1531,7 +1560,7 @@ pub async fn resume_campaign(
     Ok(Json(row.view()))
 }
 
-const WINNER: &str = "update campaigns set winner = $3, phase = 2, resolved = false, \
+pub(crate) const WINNER: &str = "update campaigns set winner = $3, phase = 2, resolved = false, \
     resolve_cursor = null, launch_job_id = $4, updated_at = now() \
     where workspace_id = $1 and id = $2 and state in ('sending', 'paused') and phase = 1 \
     and resolved and ab_test_percent < 100";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { type Range, type Report, percent } from "../../routes/campaign-model";
 import { campaignProblem, campaignsKey } from "../../routes/campaigns";
@@ -13,6 +14,12 @@ import { RecipientList } from "./recipients";
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 // Hours are the viewer's own clock; a day is a UTC day, as the server buckets it.
 const hour = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+/** Each bucket plus every one before it, when `running`. */
+const total = (values: number[], running: boolean) => {
+  let sum = 0;
+  return running ? values.map((v) => (sum += v)) : values;
+};
 
 /** Totals (all time), the first opens and first clicks over time, and who opened. */
 export function Opens({
@@ -30,6 +37,7 @@ export function Opens({
   source: CampaignSource;
   canExport: boolean;
 }) {
+  const [running, setRunning] = useState(false);
   const t = useQuery({
     queryKey: [...campaignsKey(ws), id, "report", "timeline", range.from, range.to],
     queryFn: async () => {
@@ -66,15 +74,21 @@ export function Opens({
       ) : t.data.buckets.every((b) => b.opens === 0 && b.clicks === 0) ? (
         <p className="mt-4">Nothing to chart yet: no opens or clicks have been recorded.</p>
       ) : (
+        <>
+        <label className="mt-4 flex items-center gap-2">
+          <input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />
+          Show running totals
+        </label>
         <BarChart
-          title="First opens and first clicks"
+          title={running ? "Running total of first opens and first clicks" : "First opens and first clicks"}
           unit={t.data.bucket}
           labels={t.data.buckets.map((b) => (t.data.bucket === "day" ? day : hour).format(new Date(b.at)))}
           series={[
-            { label: "First opens", color: "opens", values: t.data.buckets.map((b) => b.opens) },
-            { label: "First clicks", color: "clicks", values: t.data.buckets.map((b) => b.clicks) },
+            { label: "First opens", color: "opens", values: total(t.data.buckets.map((b) => b.opens), running) },
+            { label: "First clicks", color: "clicks", values: total(t.data.buckets.map((b) => b.clicks), running) },
           ]}
         />
+        </>
       )}
       <h3 className="mt-6 font-medium">Who opened</h3>
       <RecipientList ws={ws} id={id} kind="opened" range={range} source={source} canExport={canExport} />

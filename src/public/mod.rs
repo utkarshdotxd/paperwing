@@ -14,6 +14,7 @@ pub mod forms;
 pub mod page;
 pub mod token;
 pub mod track;
+pub mod ua;
 pub mod unsubscribe;
 
 /// The top-level path prefixes this module owns: `/c/` confirm, `/u/` unsubscribe and the

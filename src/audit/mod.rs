@@ -104,6 +104,8 @@ pub mod actions {
     pub const CAMPAIGN_RESUMED: &str = "campaign.resumed";
     pub const CAMPAIGN_CANCELLED: &str = "campaign.cancelled";
     pub const CAMPAIGN_WINNER_CHOSEN: &str = "campaign.winner_chosen";
+    pub const CAMPAIGN_AUTO_WINNER_SET: &str = "campaign.auto_winner_set";
+    pub const CAMPAIGN_AUTO_WINNER_CLEARED: &str = "campaign.auto_winner_cleared";
     pub const CAMPAIGN_TEST_SENT: &str = "campaign.test_sent";
 }
 
