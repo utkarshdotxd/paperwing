@@ -86,6 +86,8 @@ pub struct AppState {
     pub test_send_limit: Arc<RateLimiter>,
     /// Per API key. See `http::rate_limit::API_PER_MINUTE`.
     pub api_limit: Arc<RateLimiter>,
+    /// The router the MCP server calls tools through, built on first use; see `mcp::inner`.
+    pub mcp_router: Arc<std::sync::OnceLock<Router>>,
     /// The DNS checker's resolver, built once: it owns the sockets and the nameserver state, and a
     /// request that built its own would throw both away. See `sending_domains::dns`.
     pub resolver: Arc<dns::Resolver>,
@@ -113,6 +115,7 @@ impl AppState {
             check_limit: Arc::new(RateLimiter::per_minute(DNS_CHECK_PER_MINUTE)),
             test_send_limit: Arc::new(RateLimiter::per_minute(TEST_SEND_PER_MINUTE)),
             api_limit: Arc::new(RateLimiter::per_minute(API_PER_MINUTE)),
+            mcp_router: Arc::default(),
             resolver: Arc::new(dns::system_resolver()?),
         })
     }

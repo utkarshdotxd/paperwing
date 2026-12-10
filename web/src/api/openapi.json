@@ -8120,6 +8120,108 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/tx/messages/{id}": {
+      "get": {
+        "tags": [
+          "crate::tx"
+        ],
+        "operationId": "get_transactional_message",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The id `send` returned",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the message is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such message in this workspace"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tx/send": {
+      "post": {
+        "tags": [
+          "crate::tx"
+        ],
+        "operationId": "send_transactional",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: a transactional send takes editor"
+          },
+          "404": {
+            "description": "not a member"
+          },
+          "409": {
+            "description": "recipient-suppressed, sending-domain-unverified, or template-stale"
+          },
+          "422": {
+            "description": "a field is invalid, or the template or sending domain is not this workspace's"
+          },
+          "429": {
+            "description": "rate-limited: the API key's per-minute budget"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/webhook-deliveries/{id}/replay": {
       "post": {
         "tags": [
@@ -8153,7 +8255,7 @@
             "description": "Queued to be sent again, with the same event id, for another 24 hours of retries."
           },
           "404": {
-            "description": "no such delivery"
+            "description": "no such delivery, or it is still waiting to be sent"
           }
         }
       }
@@ -11870,6 +11972,47 @@
           "unsubscribed"
         ]
       },
+      "MessageStatus": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "attempts",
+          "created_at"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times a send was attempted."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt did not succeed; present on `failed`, and on `queued` while it retries."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
       "NewApiKey": {
         "type": "object",
         "required": [
@@ -14424,6 +14567,24 @@
           }
         }
       },
+      "Queued": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The message's id; also the local part of its `Message-ID` header."
+          },
+          "status": {
+            "type": "string",
+            "description": "Always `queued`: delivery happens in the background. Read `GET /tx/messages/{id}`."
+          }
+        }
+      },
       "ReaderRow": {
         "type": "object",
         "required": [
@@ -15113,6 +15274,83 @@
           }
         }
       },
+      "SendRequest": {
+        "type": "object",
+        "required": [
+          "template_id",
+          "to",
+          "subject",
+          "sending_domain_id",
+          "from_local_part"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "Values for the template's merge tags, by custom field key. Checked as a contact's custom\nfields are; a key that is not a defined field is refused.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fills `{{ first_name }}`."
+          },
+          "from_local_part": {
+            "type": "string",
+            "description": "The part of the From address before the `@`, such as `receipts`."
+          },
+          "from_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown as the sender's name; 1 to 100 characters."
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fills `{{ last_name }}`."
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sending_domain_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A verified sending domain of this workspace."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The subject, 1 to 300 characters. It may use the same merge tags as the template."
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A saved template in this workspace."
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fills `{{ timezone }}`; an IANA time zone."
+          },
+          "to": {
+            "type": "string",
+            "description": "The recipient. One address."
+          }
+        },
+        "additionalProperties": false
+      },
       "SendingDomainView": {
         "type": "object",
         "description": "A sending domain as the API shows it. There is no private-key field, on purpose: `has_dkim_key`\nsays one is stored, and `dkim_public_txt` is the public half, derived here from the stored key.",
@@ -15278,6 +15516,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "sent",
+          "failed"
+        ]
       },
       "Step": {
         "oneOf": [

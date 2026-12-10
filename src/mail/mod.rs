@@ -79,7 +79,9 @@ pub struct Outgoing<'a> {
     pub subject: &'a str,
     pub text: &'a str,
     pub html: Option<&'a str>,
-    pub unsubscribe_url: &'a url::Url,
+    /// `None` for a transactional message (a receipt, a password reset): it is not a list mailing,
+    /// so it carries neither unsubscribe header. Everything else sends `Some`.
+    pub unsubscribe_url: Option<&'a url::Url>,
     pub feedback_id: &'a str,
     pub message_id_domain: &'a str,
     pub reply_to: Option<&'a str>,
@@ -123,7 +125,7 @@ fn address(class: &'static str, raw: &str) -> Result<Address, MailError> {
 }
 
 pub fn build(o: &Outgoing) -> Result<Message, MailError> {
-    if o.unsubscribe_url.scheme() != "https" {
+    if o.unsubscribe_url.is_some_and(|u| u.scheme() != "https") {
         return Err(MailError::UnsubscribeNotHttps);
     }
     safe("feedback id", o.feedback_id)?;
@@ -144,7 +146,7 @@ pub fn build(o: &Outgoing) -> Result<Message, MailError> {
     if let Some(r) = o.reply_to {
         builder = builder.reply_to(Mailbox::new(None, address("reply-to", r)?));
     }
-    let builder = builder
+    let mut builder = builder
         .subject(o.subject)
         .date_now()
         .message_id(Some(format!(
@@ -152,9 +154,12 @@ pub fn build(o: &Outgoing) -> Result<Message, MailError> {
             o.message_id.simple(),
             o.message_id_domain
         )))
-        .header(ListUnsubscribeHeader(format!("<{}>", o.unsubscribe_url)))
-        .header(ListUnsubscribePostHeader(ONE_CLICK.to_owned()))
         .header(FeedbackIdHeader(o.feedback_id.to_owned()));
+    if let Some(u) = o.unsubscribe_url {
+        builder = builder
+            .header(ListUnsubscribeHeader(format!("<{u}>")))
+            .header(ListUnsubscribePostHeader(ONE_CLICK.to_owned()));
+    }
 
     Ok(match o.html {
         Some(html) => builder.multipart(MultiPart::alternative_plain_html(
@@ -181,7 +186,7 @@ mod tests {
             subject: "Hello",
             text: "plain body",
             html: None,
-            unsubscribe_url,
+            unsubscribe_url: Some(unsubscribe_url),
             feedback_id: "camp1:list1:nm",
             message_id_domain: "send.example.test",
             reply_to: None,
@@ -364,6 +369,19 @@ mod tests {
             build(&o).unwrap_err(),
             MailError::NonAsciiAddress("sender")
         ));
+    }
+
+    /// A transactional message carries neither unsubscribe header, and says nothing about them
+    /// in the signature either.
+    #[test]
+    fn a_transactional_message_has_no_unsubscribe_headers() {
+        let u = url();
+        let mut o = outgoing(&u);
+        o.unsubscribe_url = None;
+        let w = wire(&o);
+        assert!(header(&w, "List-Unsubscribe").is_none(), "{w}");
+        assert!(header(&w, "List-Unsubscribe-Post").is_none(), "{w}");
+        assert!(header(&w, "Feedback-ID").is_some(), "{w}");
     }
 
     #[test]

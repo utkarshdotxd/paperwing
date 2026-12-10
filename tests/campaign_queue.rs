@@ -1072,9 +1072,11 @@ async fn a_campaign_whose_last_message_bounced_finishes(pool: PgPool) {
     assert_eq!(counters(&pool, c).await.0, "sent");
 }
 
-/// issues/27: an address already blocked keeps the row it has, and the flush still commits.
+/// issues/27: an address already blocked keeps one row, and the flush still commits. A bounce
+/// upgrades a workspace-wide opt-out to `bounced` (the address stays blocked for marketing either
+/// way) so that a transactional send, which ignores an opt-out, still sees the bounce.
 #[sqlx::test]
-async fn an_address_already_blocked_keeps_its_row(pool: PgPool) {
+async fn an_address_already_blocked_keeps_one_row(pool: PgPool) {
     let ws = workspace(&pool).await;
     let c = campaign(&pool, ws, &[], 1).await;
     queue(&pool, ws, c, 1, "1 minute").await;
@@ -1106,7 +1108,7 @@ async fn an_address_already_blocked_keeps_its_row(pool: PgPool) {
         .into_iter()
         .map(|r| r.3)
         .collect();
-    assert_eq!(reasons, ["unsubscribed_all"]);
+    assert_eq!(reasons, ["bounced"]);
 }
 
 /// Invariant 5: the outcome and the suppression commit together. A flush that fails after its

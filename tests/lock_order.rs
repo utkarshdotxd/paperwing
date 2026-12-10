@@ -2526,15 +2526,11 @@ async fn a_bounce_flush_and_a_one_click_for_the_same_address_both_commit(pool: P
         .fetch_all(&pool)
         .await
         .expect("suppressions");
-        let first = if flush_first {
-            "bounced"
-        } else {
-            "unsubscribed_all"
-        };
+        // One row whichever came first; a bounce arriving after an opt-out upgrades it.
         assert_eq!(
             reasons,
-            [first],
-            "the first arrival's row is the only one (flush_first: {flush_first})"
+            ["bounced"],
+            "one row, and it is the bounce (flush_first: {flush_first})"
         );
     }
 }
@@ -2958,15 +2954,10 @@ async fn a_feedback_intake_and_a_one_click_for_the_same_address_both_commit(pool
         .fetch_all(&pool)
         .await
         .expect("suppressions");
-        let first = if intake_first {
-            "complained"
-        } else {
-            "unsubscribed_all"
-        };
         assert_eq!(
             reasons,
-            [first],
-            "the first arrival's row is the only one (intake_first: {intake_first})"
+            ["complained"],
+            "one row, and it is the complaint (intake_first: {intake_first})"
         );
     }
 }

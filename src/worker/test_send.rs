@@ -138,7 +138,7 @@ async fn attempt(ctx: &Ctx, job: &Claimed, paid_for: Option<Uuid>) -> Outcome {
         subject: &p.subject,
         text: &p.text,
         html: Some(&p.html),
-        unsubscribe_url: &unsubscribe_url,
+        unsubscribe_url: Some(&unsubscribe_url),
         feedback_id: &format!("test:{campaign_id}:{}:nm", job.workspace_id),
         message_id_domain: &domain.domain,
         reply_to: p.reply_to.as_deref(),

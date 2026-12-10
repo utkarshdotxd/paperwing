@@ -201,6 +201,40 @@ pub async fn is_suppressed_excluding_bounce(
     .await
 }
 
+/// `true` if a transactional message may not go to `email`: any live block except the workspace-wide
+/// marketing opt-out. A person who stopped the newsletter still gets their receipt; one who bounced,
+/// complained, was blocked by hand or was erased does not. Written as an `exists` over every row,
+/// not [`blocking`] with a test on the answer, for the reason [`is_suppressed_excluding_bounce`]
+/// gives: the most specific row would mask a block behind an opt-out. An address that cannot be
+/// normalised counts as blocked.
+pub async fn blocked_for_transactional(
+    db: impl PgExecutor<'_>,
+    secrets: &Secrets,
+    workspace_id: Uuid,
+    email: &str,
+) -> sqlx::Result<bool> {
+    let Ok(email) = normalize_email(email) else {
+        return Ok(true);
+    };
+    let hmac = suppression_hmac(secrets, &email);
+    let domain = email.split_once('@').map_or("", |(_, d)| d);
+    sqlx::query_scalar(
+        "select exists (select 1 from suppressions
+                         where lifted_at is null and scope = 'address' and email_hmac = $2
+                           and reason not in ('unsubscribed_all', 'unsubscribed_list')
+                           and (workspace_id = $1 or workspace_id is null))
+             or exists (select 1 from suppressions
+                         where lifted_at is null and scope = 'domain' and domain = $3
+                           and reason not in ('unsubscribed_all', 'unsubscribed_list')
+                           and (workspace_id = $1 or workspace_id is null))",
+    )
+    .bind(workspace_id)
+    .bind(hmac.as_slice())
+    .bind(domain)
+    .fetch_one(db)
+    .await
+}
+
 /// The one predicate behind both; `email` is already normalised.
 async fn blocking(
     db: impl PgExecutor<'_>,
@@ -266,8 +300,10 @@ pub(crate) fn lock_key(hmac: &[u8; 32]) -> i64 {
 
 /// Suppresses each address a relay hard-bounced at send (spec M2d §4.5.2): a workspace `address`
 /// row, reason `bounced`, source `send`. `bounces` is `(workspace_id, email, note)`. Returns how
-/// many rows it wrote: an address already blocked in that workspace keeps the row it has (`on
-/// conflict do nothing`, issues/27), and a replayed flush writes nothing.
+/// many rows it wrote: an address already blocked in that workspace keeps the row it has, and a
+/// replayed flush writes nothing. The one exception is a workspace-wide opt-out
+/// (`unsubscribed_all`), which a bounce upgrades to `bounced`: the address stays blocked for
+/// marketing either way, but a transactional send must be able to see the bounce (issues/27).
 ///
 /// **The locks are taken in ascending [`lock_key`] order**, each address once. Two flushes
 /// bouncing the same addresses in different orders deadlock otherwise. The caller writes
@@ -301,7 +337,9 @@ pub async fn record_bounces(
             "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, \
              note) values ($1, $2, 'address', $3, $4, 'bounced', 'send', $5) \
              on conflict (workspace_id, scope, email_hmac, domain) \
-             where lifted_at is null and scope <> 'list' do nothing",
+             where lifted_at is null and scope <> 'list' \
+             do update set reason = 'bounced', source = 'send', note = excluded.note \
+             where suppressions.reason = 'unsubscribed_all'",
             Uuid::now_v7(),
             workspace_id,
             email,
@@ -330,7 +368,7 @@ pub(crate) async fn record_feedback(
     occurred_at: DateTime<Utc>,
 ) -> sqlx::Result<bool> {
     let written = sqlx::query(
-        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          select $1, $2, 'address', $3, $4, $5, 'feedback', $6          where not exists (select 1 from suppressions where workspace_id = $2 and scope = 'address'          and email_hmac = $4 and lifted_at is not null and lifted_at >= $7)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list' do nothing",
+        "insert into suppressions (id, workspace_id, scope, email, email_hmac, reason, source, note)          select $1, $2, 'address', $3, $4, $5, 'feedback', $6          where not exists (select 1 from suppressions where workspace_id = $2 and scope = 'address'          and email_hmac = $4 and lifted_at is not null and lifted_at >= $7)          on conflict (workspace_id, scope, email_hmac, domain)          where lifted_at is null and scope <> 'list'          do update set reason = excluded.reason, source = 'feedback', note = excluded.note          where suppressions.reason = 'unsubscribed_all' and excluded.reason <> 'unsubscribed_all'",
     )
     .bind(Uuid::now_v7())
     .bind(workspace_id)
@@ -427,6 +465,21 @@ pub async fn erase_address(
         .bind(workspace_id)
         .execute(&mut *db)
         .await?;
+    // A transactional message still readable (waiting, or ended and not yet swept) holds the address
+    // and the whole rendered mail. It cannot be deleted (`jobs_throttle_retention`), so it is ended
+    // and wiped.
+    sqlx::query(
+        "update jobs set payload = jsonb_build_object('template_id', payload->'template_id'), \
+                failed_at = coalesce(failed_at, case when completed_at is null then now() end), \
+                last_error = coalesce(last_error, case when completed_at is null \
+                    then 'the recipient was erased' end) \
+          where workspace_id = $1 and kind = 'tx_send' and payload ? 'to' \
+            and payload->>'to' = $2",
+    )
+    .bind(workspace_id)
+    .bind(email)
+    .execute(&mut *db)
+    .await?;
     sqlx::query!(
         // No `scope` filter, so a `list` row goes with the rest: it carries the plaintext address
         // too, and erasure means nothing readable about the address survives. A domain row has a

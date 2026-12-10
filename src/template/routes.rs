@@ -944,6 +944,56 @@ async fn preview(
     })
 }
 
+/// A saved template's rendition as it would be sent right now, for the one caller that sends from a
+/// template outside a campaign (transactional send). The same gate [`preview`] applies to a saved
+/// template: a rendition made stale by a kit edit is recompiled in memory and never written back,
+/// and field drift refuses. Returns the rendition, its key, and the field definitions it was
+/// checked against.
+pub(crate) async fn current_rendition(
+    state: &AppState,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> ApiResult<(Stored, String, Vec<Definition>)> {
+    let mut conn = state.pool.acquire().await?;
+    let row = load(&mut *conn, workspace_id, id).await?;
+    let defs = definitions_for(&mut *conn, workspace_id).await?;
+    let kit = brand::load(&mut *conn, workspace_id).await?;
+    drop(conn);
+    let brand = kit.render();
+    let authoring = row.authoring()?;
+    let key = super::fingerprint(authoring.authored(), &brand);
+    let compiled = row
+        .compiled
+        .as_ref()
+        .ok_or_else(|| ApiError::ConflictDetail {
+            code: "template-stale",
+            detail: "this template has never been compiled. Open it and save it again.".to_owned(),
+        })?;
+    let keep = stored_field_names(compiled);
+    let fresh = || {
+        let (a, brand, defs, keep) = (authoring.clone(), brand.clone(), defs.clone(), keep.clone());
+        async move {
+            let field = a.field();
+            tokio::task::spawn_blocking(move || super::compile(a.authored(), &brand, &defs, &keep))
+                .await
+                .map_err(|e| {
+                    ApiError::Internal(anyhow::anyhow!("the template compile failed: {e}"))
+                })?
+                .map_err(|e| compile_error(e, field))
+        }
+    };
+    let stored = match Stored::from_column(compiled) {
+        Ok(s) => match s.ready(&key, &defs).map(|_| ()) {
+            Ok(()) => s,
+            Err(StoredError::Stale) => fresh().await?,
+            Err(e) => return Err(stale(e)),
+        },
+        Err(StoredError::MarkerFormat { .. }) => fresh().await?,
+        Err(e) => return Err(stale(e)),
+    };
+    Ok((stored, key, defs))
+}
+
 /// A check that could not run is a refusal, never a clean result (contract section 12).
 fn uncheckable(e: lint::LintError) -> ApiError {
     ApiError::UnprocessableDetail {

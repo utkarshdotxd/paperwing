@@ -202,6 +202,12 @@ impl Checked {
     pub fn email(&self) -> &str {
         &self.email
     }
+
+    /// The checked first name, last name, time zone and custom field values, for a caller that
+    /// renders a message from them rather than storing a contact.
+    pub fn parts(&self) -> (&str, &str, Option<&str>, &Value) {
+        (&self.first, &self.last, self.tz.as_deref(), &self.attrs)
+    }
 }
 
 /// Validates every field of a `NewContact` against this workspace's custom field definitions.
