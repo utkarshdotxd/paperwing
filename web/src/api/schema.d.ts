@@ -1181,6 +1181,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/flow-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_flow_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_flows"];
+        put?: never;
+        post: operations["create_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_flow"];
+        put: operations["put_flow"];
+        post?: never;
+        delete: operations["delete_flow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archive_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pause_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publish_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resume_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_flow_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_flow_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/forms": {
         parameters: {
             query?: never;
@@ -2303,6 +2447,25 @@ export interface components {
             /** @description A custom field, by its key. */
             value: string;
         };
+        Condition: {
+            /** @enum {string} */
+            kind: "has_tag";
+            /** Format: uuid */
+            tag_id: string;
+        } | {
+            field_key: string;
+            /** @enum {string} */
+            kind: "field_equals";
+            value: string;
+        } | {
+            /** @enum {string} */
+            kind: "opened_email";
+            step_id: string;
+        } | {
+            /** @enum {string} */
+            kind: "clicked_email";
+            step_id: string;
+        };
         ConfirmRequest: {
             code: string;
         };
@@ -2398,6 +2561,9 @@ export interface components {
          * @enum {string}
          */
         CountState: "exact" | "estimated" | "no_estimate" | "unreadable" | "failed";
+        CreateFlow: {
+            name: string;
+        };
         /** @description The one response that carries the key. */
         CreatedApiKey: {
             /** Format: date-time */
@@ -2507,6 +2673,16 @@ export interface components {
             /** @description `false` exactly when `blocked_by` is set. */
             mailable: boolean;
         };
+        EventInput: {
+            /** Format: uuid */
+            contact_id?: string | null;
+            email?: string | null;
+            /**
+             * @description Lower case letters, digits, `_`, `.` and `-`; up to 64. A flow whose trigger is this name
+             *     lets the contact in.
+             */
+            name: string;
+        };
         /** @description What a connection check could see, or why it could not. */
         FeedbackCheck: {
             error?: string | null;
@@ -2582,6 +2758,70 @@ export interface components {
             challenge_id: string;
             /** @description The browser's `PublicKeyCredential`, in WebAuthn JSON form. */
             credential: Record<string, never>;
+        };
+        Flow: {
+            /** @description Why one of its emails stopped sending on its own, when one did. Resume sends it again. */
+            attention?: string | null;
+            /** @description The draft differs from the published version (or there is a draft only). */
+            changed_since_publish: boolean;
+            /** Format: date-time */
+            created_at: string;
+            from_local_part?: string | null;
+            from_name?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The one list the flow mails. A contact enters only while subscribed to it, and every email
+             *     is checked against its consent when it goes out.
+             */
+            list_id?: string | null;
+            name: string;
+            /** Format: int32 */
+            published_version?: number | null;
+            reentry: components["schemas"]["Reentry"];
+            reply_to?: string | null;
+            /** Format: uuid */
+            sending_domain_id?: string | null;
+            status: string;
+            steps: components["schemas"]["Step"][];
+            trigger?: components["schemas"]["Trigger"] | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The whole draft; what is not sent is cleared. */
+        FlowInput: {
+            from_local_part?: string | null;
+            from_name?: string | null;
+            /** Format: uuid */
+            list_id?: string | null;
+            name: string;
+            reentry: components["schemas"]["Reentry"];
+            reply_to?: string | null;
+            /** Format: uuid */
+            sending_domain_id?: string | null;
+            steps: components["schemas"]["Step"][];
+            trigger?: components["schemas"]["Trigger"] | null;
+        };
+        FlowSummary: {
+            /** Format: int64 */
+            active_runs: number;
+            /** Format: int64 */
+            completed_runs: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            list_id?: string | null;
+            name: string;
+            /**
+             * Format: int32
+             * @description The version running, when published.
+             */
+            published_version?: number | null;
+            /** @description `draft`, `live`, `paused` or `archived`. */
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         Form: {
             button_label: string;
@@ -3815,6 +4055,11 @@ export interface components {
             html: string;
             text: string;
         };
+        Published: {
+            flow: components["schemas"]["Flow"];
+            /** Format: int32 */
+            version: number;
+        };
         Purged: {
             /**
              * Format: int64
@@ -3834,6 +4079,18 @@ export interface components {
         Reason: "unsubscribed_all" | "bounced" | "complained" | "manual" | "gdpr_erasure";
         /** @enum {string} */
         RecipientKind: "opened" | "clicked" | "bounced" | "unsubscribed" | "complained";
+        Reentry: {
+            /** @enum {string} */
+            policy: "once";
+        } | {
+            /** Format: int32 */
+            days: number;
+            /** @enum {string} */
+            policy: "after_days";
+        } | {
+            /** @enum {string} */
+            policy: "always";
+        };
         /**
          * @description A relay as the API shows it. There is no password field, on purpose: `has_password` is all an
          *     operator may learn about it.
@@ -3936,6 +4193,38 @@ export interface components {
             source: string;
             /** @enum {string} */
             type: "Tag";
+        };
+        RunItem: {
+            /** Format: uuid */
+            contact_id: string;
+            email?: string | null;
+            exit_reason?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /** Format: date-time */
+            next_run_at: string;
+            /** Format: date-time */
+            started_at: string;
+            state: string;
+            /** @description The step it will run next, while active. */
+            step_id?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        Runs: {
+            items: components["schemas"]["RunItem"][];
+        };
+        RunsQuery: {
+            /**
+             * Format: int64
+             * @description 1 to 200; 50 when absent.
+             */
+            limit?: number | null;
+            /** @description `active`, `completed`, `exited` or `failed`. */
+            state?: string | null;
         };
         /** @description The limits that stop a campaign. Percent of the messages sent. */
         Safety: {
@@ -4130,6 +4419,50 @@ export interface components {
              */
             mapping: components["schemas"]["ColumnTarget"][];
         };
+        Step: {
+            id: string;
+            /** @enum {string} */
+            type: "wait";
+            wait: components["schemas"]["Wait"];
+        } | {
+            from_name?: string | null;
+            id: string;
+            subject: string;
+            /** Format: uuid */
+            template_id: string;
+            /** @enum {string} */
+            type: "send_email";
+        } | {
+            condition: components["schemas"]["Condition"];
+            id: string;
+            no: components["schemas"]["Step"][];
+            /** @enum {string} */
+            type: "branch";
+            /** @description `no_recursion`: a branch holds steps, which hold branches. */
+            yes: components["schemas"]["Step"][];
+        } | {
+            id: string;
+            /** Format: uuid */
+            tag_id: string;
+            /** @enum {string} */
+            type: "add_tag";
+        } | {
+            id: string;
+            /** Format: uuid */
+            tag_id: string;
+            /** @enum {string} */
+            type: "remove_tag";
+        } | {
+            field_key: string;
+            id: string;
+            /** @enum {string} */
+            type: "update_field";
+            value: string;
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "exit";
+        };
         /** @description A suppression as the API shows it. There is deliberately no hash field here. */
         Suppression: {
             /** Format: date-time */
@@ -4247,6 +4580,41 @@ export interface components {
              */
             opens: number;
         };
+        Trigger: {
+            /** @enum {string} */
+            kind: "list_joined";
+            /** Format: uuid */
+            list_id: string;
+        } | {
+            /** @enum {string} */
+            kind: "tag_added";
+            /** Format: uuid */
+            tag_id: string;
+        } | {
+            /** Format: uuid */
+            form_id: string;
+            /** @enum {string} */
+            kind: "form_submitted";
+        } | {
+            /** Format: uuid */
+            campaign_id: string;
+            /** @enum {string} */
+            kind: "link_clicked";
+            /** Format: int32 */
+            link?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "api_event";
+            name: string;
+        } | {
+            field_key: string;
+            /** @enum {string} */
+            kind: "date";
+            /** Format: int32 */
+            offset_days: number;
+        };
+        /** @enum {string} */
+        Unit: "minutes" | "hours" | "days";
         /** @description A key left out is left alone; `null` clears a nullable one. */
         UpdateCampaign: {
             /** Format: int64 */
@@ -4465,11 +4833,38 @@ export interface components {
              */
             variant: number;
         };
+        Version: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: uuid */
+            published_by?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description Stored as text under a `check` constraint, not a Postgres enum.
          * @enum {string}
          */
         Visibility: "public" | "private";
+        Wait: {
+            /** Format: int32 */
+            amount: number;
+            /** @enum {string} */
+            kind: "duration";
+            unit: components["schemas"]["Unit"];
+        } | {
+            /** @enum {string} */
+            kind: "until_time";
+            time: string;
+            /** Format: int32 */
+            weekday?: number | null;
+        } | {
+            field_key: string;
+            /** @enum {string} */
+            kind: "until_date";
+        };
         WinnerRequest: {
             variant: number;
         };
@@ -8462,6 +8857,530 @@ export interface operations {
                 content?: never;
             };
             /** @description not a member, or no such source in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_flow_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded. A live flow whose trigger is this event lets the contact in within a minute. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description insufficient-role: this takes editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such contact in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a bad event name, or neither or both of contact_id and email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_flows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's flows, newest change first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSummary"][];
+                };
+            };
+            /** @description not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFlow"];
+            };
+        };
+        responses: {
+            /** @description An empty draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description insufficient-role: this takes editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-name-taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a name that is empty or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. Nothing changes for contacts until it is published. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description insufficient-role: this takes editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-name-taken, or flow-state: an archived flow is not edited */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a name, a re-entry, a trigger or a step that breaks a limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-state: a flow that has been published is archived, not deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    archive_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Over for good: every active run exits and emails not yet sent are cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-state: already archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pause_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing enters and nothing moves; its queued emails wait */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-state: only a live flow pauses */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publish_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft is now a new version and the flow is live. Contacts already in the flow stay on the version they began. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Published"];
+                };
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-state: an archived flow is not published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the draft is not ready; each error names its step as steps[id] */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resume_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs move again. What happened while it was paused does not let anyone in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description flow-state: only a live or paused flow resumes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_flow_runs: {
+        parameters: {
+            query?: {
+                /** @description active, completed, exited or failed */
+                state?: string;
+                /** @description 1 to 200; 50 when absent */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Runs"];
+                };
+            };
+            /** @description not a member, or no such flow in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a state or limit out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_flow_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Flow id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every publish, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description not a member, or no such flow in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;

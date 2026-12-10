@@ -1872,6 +1872,15 @@ async fn a_new_address_on_a_double_optin_list_is_pending_and_enqueues_a_job(pool
         "the payload carries the issued token string: {:?}",
         queued[0].1
     );
+
+    // Following the link logs the confirmation against the form, so a flow started by that form
+    // sees a double opt-in join.
+    let token = queued[0].1["token"].as_str().unwrap().to_owned();
+    s.app.get(&format!("/c/{token}")).await.assert_status_ok();
+    let rows = consent_rows(&pool).await;
+    let last = rows.last().unwrap();
+    assert_eq!(last.0, "confirmed");
+    assert_eq!(last.4, Some(form.to_string()));
 }
 
 #[sqlx::test]

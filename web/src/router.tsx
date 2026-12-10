@@ -189,6 +189,18 @@ const campaignsRoute = createRoute({
 });
 
 // The named export, so the one campaigns chunk serves both screens until W2 splits the detail out.
+const flowsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "flows",
+  component: lazyRouteComponent(() => import("./routes/flows")),
+});
+
+const flowRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "flows/$flowId",
+  component: lazyRouteComponent(() => import("./routes/flow-detail")),
+});
+
 const campaignRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "campaigns/$campaignId",
@@ -271,6 +283,8 @@ export const router = createRouter({
       campaignsRoute,
       campaignRoute,
       campaignReportRoute,
+      flowsRoute,
+      flowRoute,
       brandKitRoute,
       membersRoute,
       apiKeysRoute,

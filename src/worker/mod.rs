@@ -701,6 +701,7 @@ pub async fn run_loops(
         crate::feedback::poll::run_until(&pool, &secrets, until()),
         crate::safety::run_until(&pool, until()),
         crate::campaign::auto_winner::run_until(&pool, until()),
+        crate::flows::engine::run_until(&pool, until()),
         async {
             shutdown.await;
             let _ = stop.send(());

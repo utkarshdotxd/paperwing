@@ -1994,3 +1994,82 @@ async fn preview_and_test_render_create_no_tracking_token(pool: PgPool) {
         assert!(!html.contains("/l/"), "{what} tracked a link: {html}");
     }
 }
+
+/// A flow's email is an ordinary campaign message to the send loop: it goes out once, with the
+/// contact's own unsubscribe link naming the flow's hidden campaign, and the campaign, which has no
+/// end, stays open for the next contact.
+#[sqlx::test]
+async fn a_flow_email_is_sent_like_any_other_and_its_campaign_stays_open(pool: PgPool) {
+    let f = fx(&pool, Script::Smtp(AfterData::Reply("250 2.0.0 Ok"))).await;
+    let contacts = f.contacts(1, "ada").await;
+    let url = |tail: &str| format!("/api/v1/workspaces/{}/{tail}", f.ws);
+    let r = f
+        .app
+        .post(&url("flows"))
+        .json(&json!({"name": "Welcome"}))
+        .await;
+    r.assert_status(StatusCode::CREATED);
+    let flow = id_of(&r);
+    f.app
+        .put(&url(&format!("flows/{flow}")))
+        .json(&json!({
+            "name": "Welcome", "list_id": f.list, "sending_domain_id": f.domain,
+            "from_local_part": "news", "from_name": "Acme", "reply_to": null,
+            "trigger": {"kind": "api_event", "name": "joined"},
+            "reentry": {"policy": "once"},
+            "steps": [{"type": "send_email", "id": "m", "subject": "Hi {{ first_name }}",
+                       "template_id": f.template, "from_name": null}],
+        }))
+        .await
+        .assert_status_ok();
+    f.app
+        .post(&url(&format!("flows/{flow}/publish")))
+        .await
+        .assert_status_ok();
+    sqlx::query("update flows set scan_cursor = now() - interval '5 minutes' where id = $1")
+        .bind(flow)
+        .execute(&pool)
+        .await
+        .unwrap();
+    f.app
+        .post(&url("flow-events"))
+        .json(&json!({"name": "joined", "contact_id": contacts[0].0}))
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    paperwing::flows::engine::pass(&pool).await.unwrap();
+
+    f.send_all(&f.worker(2)).await;
+    let wires = f.wires();
+    assert_eq!(wires.len(), 1, "one email, sent once");
+    assert_eq!(
+        header(&wires[0], "To").as_deref(),
+        Some(contacts[0].1.as_str())
+    );
+    assert_eq!(header(&wires[0], "Subject").as_deref(), Some("Hi ada"));
+    let (campaign, state, sent): (Uuid, String, i64) =
+        sqlx::query_as("select id, state, sent from campaigns where flow_id = $1")
+            .bind(flow)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (state.as_str(), sent),
+        ("sending", 1),
+        "it counts the send and does not finish"
+    );
+    let raw = unsubscribe_url(&wires[0]);
+    let raw = raw.strip_prefix(&format!("{PUBLIC_URL}/u/")).unwrap();
+    let t = token::parse(&f.secrets, raw, Purpose::Unsubscribe).expect("our token");
+    assert_eq!((t.contact_id, t.ref_id), (contacts[0].0, Some(campaign)));
+
+    // Another contact, later, on the same campaign: still sent, and the first not again.
+    let more = f.contacts(1, "bea").await;
+    f.app
+        .post(&url("flow-events"))
+        .json(&json!({"name": "joined", "contact_id": more[0].0}))
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    paperwing::flows::engine::pass(&pool).await.unwrap();
+    f.send_all(&f.worker(2)).await;
+    assert_eq!(f.wires().len(), 2);
+}

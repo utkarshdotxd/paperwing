@@ -4612,6 +4612,608 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/flow-events": {
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "post_flow_event",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Recorded. A live flow whose trigger is this event lets the contact in within a minute."
+          },
+          "403": {
+            "description": "insufficient-role: this takes editor"
+          },
+          "404": {
+            "description": "not a member, or no such contact in this workspace"
+          },
+          "422": {
+            "description": "a bad event name, or neither or both of contact_id and email"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows": {
+      "get": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "list_flows",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's flows, newest change first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlowSummary"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "create_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFlow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "An empty draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes editor"
+          },
+          "409": {
+            "description": "flow-name-taken"
+          },
+          "422": {
+            "description": "a name that is empty or too long"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}": {
+      "get": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "get_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "put_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. Nothing changes for contacts until it is published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes editor"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-name-taken, or flow-state: an archived flow is not edited"
+          },
+          "422": {
+            "description": "a name, a re-entry, a trigger or a step that breaks a limit"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "delete_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-state: a flow that has been published is archived, not deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/archive": {
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "archive_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Over for good: every active run exits and emails not yet sent are cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-state: already archived"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/pause": {
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "pause_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nothing enters and nothing moves; its queued emails wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-state: only a live flow pauses"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/publish": {
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "publish_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft is now a new version and the flow is live. Contacts already in the flow stay on the version they began.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Published"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-state: an archived flow is not published"
+          },
+          "422": {
+            "description": "the draft is not ready; each error names its step as steps[id]"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/resume": {
+      "post": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "resume_flow",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs move again. What happened while it was paused does not let anyone in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient-role: this takes admin"
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "409": {
+            "description": "flow-state: only a live or paused flow resumes"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/runs": {
+      "get": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "list_flow_runs",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "active, completed, exited or failed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 200; 50 when absent",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Runs"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          },
+          "422": {
+            "description": "a state or limit out of range"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/flows/{id}/versions": {
+      "get": {
+        "tags": [
+          "crate::flows::routes"
+        ],
+        "operationId": "list_flow_versions",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Flow id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every publish, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a member, or no such flow in this workspace"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/forms": {
       "get": {
         "tags": [
@@ -8686,6 +9288,88 @@
         ],
         "description": "What one CSV column is written to."
       },
+      "Condition": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "tag_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "has_tag"
+                ]
+              },
+              "tag_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field_key",
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "field_key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "field_equals"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Opened the email sent by the earlier step `step_id` in this run.",
+            "required": [
+              "step_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "opened_email"
+                ]
+              },
+              "step_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "step_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "clicked_email"
+                ]
+              },
+              "step_id": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "ConfirmRequest": {
         "type": "object",
         "required": [
@@ -8892,6 +9576,18 @@
           "unreadable",
           "failed"
         ]
+      },
+      "CreateFlow": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CreatedApiKey": {
         "type": "object",
@@ -9145,6 +9841,32 @@
           }
         }
       },
+      "EventInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Lower case letters, digits, `_`, `.` and `-`; up to 64. A flow whose trigger is this name\nlets the contact in."
+          }
+        },
+        "additionalProperties": false
+      },
       "FeedbackCheck": {
         "type": "object",
         "description": "What a connection check could see, or why it could not.",
@@ -9359,6 +10081,226 @@
           "credential": {
             "type": "object",
             "description": "The browser's `PublicKeyCredential`, in WebAuthn JSON form."
+          }
+        }
+      },
+      "Flow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "reentry",
+          "steps",
+          "changed_since_publish",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "attention": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why one of its emails stopped sending on its own, when one did. Resume sends it again."
+          },
+          "changed_since_publish": {
+            "type": "boolean",
+            "description": "The draft differs from the published version (or there is a draft only)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from_local_part": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The one list the flow mails. A contact enters only while subscribed to it, and every email\nis checked against its consent when it goes out."
+          },
+          "name": {
+            "type": "string"
+          },
+          "published_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "reentry": {
+            "$ref": "#/components/schemas/Reentry"
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sending_domain_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Trigger"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FlowInput": {
+        "type": "object",
+        "description": "The whole draft; what is not sent is cleared.",
+        "required": [
+          "name",
+          "reentry",
+          "steps"
+        ],
+        "properties": {
+          "from_local_part": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reentry": {
+            "$ref": "#/components/schemas/Reentry"
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sending_domain_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Trigger"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FlowSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "active_runs",
+          "completed_runs",
+          "updated_at"
+        ],
+        "properties": {
+          "active_runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed_runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "published_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version running, when published."
+          },
+          "status": {
+            "type": "string",
+            "description": "`draft`, `live`, `paused` or `archived`."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -12538,6 +13480,22 @@
           }
         }
       },
+      "Published": {
+        "type": "object",
+        "required": [
+          "version",
+          "flow"
+        ],
+        "properties": {
+          "flow": {
+            "$ref": "#/components/schemas/Flow"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Purged": {
         "type": "object",
         "required": [
@@ -12586,6 +13544,61 @@
           "bounced",
           "unsubscribed",
           "complained"
+        ]
+      },
+      "Reentry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A contact goes through the flow once, ever.",
+            "required": [
+              "policy"
+            ],
+            "properties": {
+              "policy": {
+                "type": "string",
+                "enum": [
+                  "once"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "...again only when the last run began more than `days` ago.",
+            "required": [
+              "days",
+              "policy"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "policy": {
+                "type": "string",
+                "enum": [
+                  "after_days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "...every time the trigger fires, when no run of it is active.",
+            "required": [
+              "policy"
+            ],
+            "properties": {
+              "policy": {
+                "type": "string",
+                "enum": [
+                  "always"
+                ]
+              }
+            }
+          }
         ]
       },
       "RelayView": {
@@ -12873,6 +13886,109 @@
             }
           }
         ]
+      },
+      "RunItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "contact_id",
+          "version",
+          "state",
+          "next_run_at",
+          "started_at"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exit_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_run_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
+          },
+          "step_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step it will run next, while active."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Runs": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunItem"
+            }
+          }
+        }
+      },
+      "RunsQuery": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 to 200; 50 when absent."
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`active`, `completed`, `exited` or `failed`."
+          }
+        },
+        "additionalProperties": false
       },
       "Safety": {
         "type": "object",
@@ -13236,6 +14352,192 @@
         },
         "additionalProperties": false
       },
+      "Step": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "wait",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "wait"
+                ]
+              },
+              "wait": {
+                "$ref": "#/components/schemas/Wait"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "subject",
+              "template_id",
+              "type"
+            ],
+            "properties": {
+              "from_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "template_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "send_email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "condition",
+              "yes",
+              "no",
+              "type"
+            ],
+            "properties": {
+              "condition": {
+                "$ref": "#/components/schemas/Condition"
+              },
+              "id": {
+                "type": "string"
+              },
+              "no": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "branch"
+                ]
+              },
+              "yes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                },
+                "description": "`no_recursion`: a branch holds steps, which hold branches."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "tag_id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "tag_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "add_tag"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "tag_id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "tag_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "remove_tag"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "field_key",
+              "value",
+              "type"
+            ],
+            "properties": {
+              "field_key": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "update_field"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "exit"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "Suppression": {
         "type": "object",
         "description": "A suppression as the API shows it. There is deliberately no hash field here.",
@@ -13527,6 +14829,146 @@
             "description": "Messages whose first open fell in the bucket. A click counts as an open."
           }
         }
+      },
+      "Trigger": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Subscribed to a list (after confirming, for a double opt-in list).",
+            "required": [
+              "list_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "list_joined"
+                ]
+              },
+              "list_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "tag_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tag_added"
+                ]
+              },
+              "tag_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "form_id",
+              "kind"
+            ],
+            "properties": {
+              "form_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "form_submitted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Clicked a link in a campaign: any link, or the one at `link` (0-based).",
+            "required": [
+              "campaign_id",
+              "kind"
+            ],
+            "properties": {
+              "campaign_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "link_clicked"
+                ]
+              },
+              "link": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`POST /flow-events` with this name.",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "api_event"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A date field plus an offset in days (negative: before), at the start of that day in the\ncontact's time zone, or the workspace's.",
+            "required": [
+              "field_key",
+              "offset_days",
+              "kind"
+            ],
+            "properties": {
+              "field_key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "date"
+                ]
+              },
+              "offset_days": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "Unit": {
+        "type": "string",
+        "enum": [
+          "minutes",
+          "hours",
+          "days"
+        ]
       },
       "UpdateCampaign": {
         "type": "object",
@@ -14040,12 +15482,115 @@
           }
         }
       },
+      "Version": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "published_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Visibility": {
         "type": "string",
         "description": "Stored as text under a `check` constraint, not a Postgres enum.",
         "enum": [
           "public",
           "private"
+        ]
+      },
+      "Wait": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "amount",
+              "unit",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "duration"
+                ]
+              },
+              "unit": {
+                "$ref": "#/components/schemas/Unit"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The next `HH:MM`, on `weekday` (0 is Monday) when given, in the contact's time zone or the\nworkspace's.",
+            "required": [
+              "time",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "until_time"
+                ]
+              },
+              "time": {
+                "type": "string"
+              },
+              "weekday": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The start of the day a date field names; at once if it has passed or the field is not a date.",
+            "required": [
+              "field_key",
+              "kind"
+            ],
+            "properties": {
+              "field_key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "until_date"
+                ]
+              }
+            }
+          }
         ]
       },
       "WinnerRequest": {

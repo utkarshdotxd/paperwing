@@ -89,7 +89,7 @@ pub async fn evaluate(db: &PgPool) -> sqlx::Result<usize> {
                 select count(*) filter (where status = 'sent' and bounce_class = 'hard') as late_hard,
                        count(*) filter (where complained_at is not null) as complaints
                   from messages where workspace_id = c.workspace_id and campaign_id = c.id) m
-          where c.state = 'sending' and c.auto_paused_at is null
+          where c.state = 'sending' and c.auto_paused_at is null and c.flow_id is null
             and coalesce(s.auto_pause, true) and c.sent >= coalesce(s.min_sample, 1000)",
     )
     .fetch_all(db)

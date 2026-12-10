@@ -986,6 +986,7 @@ async fn every_membership_status_write_in_the_tree_has_a_consent_row(pool: PgPoo
         .iter()
         .map(|p| p.rsplit_once("/src/").unwrap().1)
         .collect();
+    // `flows/engine.rs` only READS the table: a list_joined trigger looks at `subscribed_at`.
     assert_eq!(
         touching,
         [
@@ -993,6 +994,7 @@ async fn every_membership_status_write_in_the_tree_has_a_consent_row(pool: PgPoo
             "contacts/import/staging.rs",
             "contacts/mod.rs",
             "contacts/selection.rs",
+            "flows/engine.rs",
             "lists/mod.rs",
             "lists/routes.rs",
             "public/confirm.rs",
