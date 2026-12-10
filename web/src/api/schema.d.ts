@@ -496,6 +496,22 @@ export interface paths {
         patch: operations["update_campaign"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/auto-winner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_campaign_auto_winner"];
+        put: operations["put_campaign_auto_winner"];
+        post?: never;
+        delete: operations["delete_campaign_auto_winner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/campaigns/{id}/cancel": {
         parameters: {
             query?: never;
@@ -568,6 +584,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["report_campaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/campaigns/{id}/report/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report_campaign_devices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1803,6 +1835,16 @@ export interface components {
             metadata: Record<string, never>;
             target_id?: string | null;
             target_type?: string | null;
+        };
+        /** @description How a campaign picks its own winner. */
+        AutoWinner: {
+            /** @description `opens` or `clicks`: the rate, of the emails sent, to compare the variants by. */
+            metric: string;
+            /**
+             * Format: int32
+             * @description 1 to 168. Hours after the last message of the test cohort was sent.
+             */
+            wait_hours: number;
         };
         /**
          * @description `deny_unknown_fields` on both enums: this is JSON from anything holding a session, and a field
@@ -3780,6 +3822,11 @@ export interface components {
              */
             affected: number;
         };
+        ReaderRow: {
+            name: string;
+            /** Format: int64 */
+            unique_opens: number;
+        };
         /**
          * @description Why an address is blocked. Stored as text under a `check` constraint, not a Postgres enum.
          * @enum {string}
@@ -3812,6 +3859,22 @@ export interface components {
             username?: string | null;
             /** Format: uuid */
             workspace_id: string;
+        };
+        ReportDevices: {
+            /** @description Gmail, Apple Mail, Outlook, Chrome and so on; most first. */
+            clients: components["schemas"]["ReaderRow"][];
+            /** @description `desktop`, `mobile`, `tablet`, `other`; most first, none with a zero count. */
+            devices: components["schemas"]["ReaderRow"][];
+            /**
+             * Format: int64
+             * @description Messages opened by someone, however they read it.
+             */
+            opened: number;
+            /**
+             * Format: int64
+             * @description Of those, ones with no recorded reader.
+             */
+            unrecorded: number;
         };
         ReportDomains: {
             domains: components["schemas"]["DomainRow"][];
@@ -6036,6 +6099,132 @@ export interface operations {
             };
         };
     };
+    get_campaign_auto_winner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How it picks, or null when an admin picks by hand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoWinner"] | null;
+                };
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_campaign_auto_winner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoWinner"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoWinner"];
+                };
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description campaign-state: a campaign with no A/B test below 100%, one that is over, or one whose winner is already chosen has nothing to pick */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a metric or a wait out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_campaign_auto_winner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An admin picks by hand again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description insufficient-role: this takes admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     cancel_campaign: {
         parameters: {
             query?: never;
@@ -6255,6 +6444,44 @@ export interface operations {
             };
             /** @description not a member, or no such campaign in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_campaign_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                workspace_id: string;
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDevices"];
+                };
+            };
+            /** @description not a member, or no such campaign in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description report-too-slow: the read passed its ten second limit */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
