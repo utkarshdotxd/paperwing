@@ -140,7 +140,7 @@ async fn a_viewer_reads_the_report(pool: PgPool) {
 async fn a_draft_reports_zeros_and_no_links(pool: PgPool) {
     let t = tenant(&pool, "a").await;
     let c = campaign(&pool, t.ws, None).await;
-    let zeros = json!({"sent": 0, "failed": 0, "bounced": 0, "late_hard_bounces": 0, "soft_bounces": 0, "complaints": 0, "bounce_rate": null, "complaint_rate": null, "feedback_collected": false, "unique_opens": 0,
+    let zeros = json!({"sent": 0, "failed": 0, "bounced": 0, "late_hard_bounces": 0, "soft_bounces": 0, "complaints": 0, "filtered_opens": 0, "filtered_clicks": 0, "bounce_rate": null, "complaint_rate": null, "feedback_collected": false, "unique_opens": 0,
                        "unique_clicks": 0, "unsubscribed": 0, "links": [], "total_opens": 0,
                        "open_rate": null, "click_rate": null, "click_to_open_rate": null,
                        "launched_at": null, "finished_at": null, "variants": []});

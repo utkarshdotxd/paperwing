@@ -3,6 +3,7 @@
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { NoticeBanner } from "../components/notice-banner";
 import { atLeast } from "../lib/roles";
 import { signOut, useMe } from "../lib/session";
 import { ROW_BUTTON, SELECT } from "../lib/ui";
@@ -83,6 +84,7 @@ export default function WorkspaceLayout() {
         {admin ? (
           <>
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/feedback-sources" label="Feedback sources" />
+            <WorkspaceLink slug={workspace.slug} to="/w/$slug/safety" label="Sending limits" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/api-keys" label="API keys" />
             <WorkspaceLink slug={workspace.slug} to="/w/$slug/audit-log" label="Audit log" />
           </>
@@ -92,6 +94,7 @@ export default function WorkspaceLayout() {
         </Link>
       </nav>
 
+      <NoticeBanner ws={workspace.id} slug={workspace.slug} />
       <Outlet />
     </Shell>
   );
@@ -121,6 +124,7 @@ function WorkspaceLink({
     | "/w/$slug/brand-kit"
     | "/w/$slug/members"
     | "/w/$slug/feedback-sources"
+    | "/w/$slug/safety"
     | "/w/$slug/api-keys"
     | "/w/$slug/audit-log";
   label: string;

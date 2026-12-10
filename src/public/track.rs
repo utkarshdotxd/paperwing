@@ -32,6 +32,52 @@ use crate::{
 /// (ADR 0006): a new label would break every tracked link already mailed.
 pub const TRACK_DOMAIN: &str = "nm:track-token:v1";
 
+/// A click this soon after the relay accepted the message was not made by someone reading it.
+const TOO_QUICK: &str = "3 seconds";
+
+/// Who fetches links and images for a living: mail security gateways, link checkers, crawlers and
+/// command-line clients. Image
+/// proxies that load a picture for a real reader (Gmail's, Yahoo's) are not here: their opens are
+/// people's, however approximate.
+const SCANNERS: [&str; 24] = [
+    "safelinks",
+    "barracuda",
+    "mimecast",
+    "proofpoint",
+    "zscaler",
+    "symantec",
+    "trendmicro",
+    "trend micro",
+    "forcepoint",
+    "sophos",
+    "fireeye",
+    "mailscanner",
+    "urlscan",
+    "linkcheck",
+    "headlesschrome",
+    "phantomjs",
+    "curl/",
+    "wget/",
+    "python-requests",
+    "go-http-client",
+    "java/",
+    "libwww",
+    "okhttp/",
+    "apache-httpclient",
+];
+
+/// Whether a request's user agent belongs to a machine. Spec M3c.
+pub(crate) fn is_scanner(user_agent: Option<&str>) -> bool {
+    // No user agent at all is not held against anyone: some privacy tools strip it.
+    let Some(ua) = user_agent.map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    SCANNERS.iter().any(|s| ua.contains(s))
+        || ["bot/", "bot;", "bot)", " bot", "crawler", "spider"]
+            .iter()
+            .any(|s| ua.contains(s))
+}
+
 /// A transparent 1×1 GIF89a. Every answer the pixel route gives is these bytes.
 pub const PIXEL: [u8; 43] = [
     0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -88,11 +134,16 @@ async fn open(
     {
         // shortcut: one statement per open, in the request (spec §4.2.3); add an in-memory buffer
         // when §9's 5,000 req/s is measured, in M7.
-        let recorded = sqlx::query!(
-            "update messages set opens = opens + 1, opened_at = coalesce(opened_at, now())
+        let machine = is_scanner(meta.user_agent.as_deref());
+        let recorded = sqlx::query(
+            "update messages set
+                bot_opens = bot_opens + case when $2 then 1 else 0 end,
+                opens = opens + case when $2 then 0 else 1 end,
+                opened_at = case when $2 then opened_at else coalesce(opened_at, now()) end
               where id = $1",
-            id,
         )
+        .bind(id)
+        .bind(machine)
         .execute(&state.pool)
         .await;
         if let Err(e) = recorded {
@@ -179,18 +230,28 @@ async fn click(
     };
     if method == Method::GET {
         // A click implies an open (spec §4.3.5): `opened_at`, never `opens`.
-        let recorded = sqlx::query!(
-            "with m as (update messages set clicks = clicks + 1,
-                                            clicked_at = coalesce(clicked_at, now()),
-                                            opened_at = coalesce(opened_at, now())
-                         where id = $1 returning workspace_id, campaign_id, variant)
+        let scanner = is_scanner(meta.user_agent.as_deref());
+        let recorded = sqlx::query(
+            "with b as (select id, ($3 or coalesce(now() - sent_at < $4::interval, false)) as bot
+                          from messages where id = $1),
+                  m as (update messages set
+                          bot_clicks = bot_clicks + case when b.bot then 1 else 0 end,
+                          clicks = clicks + case when b.bot then 0 else 1 end,
+                          clicked_at = case when b.bot then clicked_at
+                                            else coalesce(clicked_at, now()) end,
+                          opened_at = case when b.bot then opened_at
+                                           else coalesce(opened_at, now()) end
+                         from b where messages.id = b.id
+                         returning messages.workspace_id, messages.campaign_id, messages.variant, b.bot)
              insert into message_clicks (message_id, link, workspace_id, campaign_id, variant)
-             select $1, $2, workspace_id, campaign_id, variant from m
+             select $1, $2, workspace_id, campaign_id, variant from m where not bot
              on conflict (message_id, link)
              do update set clicks = message_clicks.clicks + 1, last_at = now()",
-            id,
-            link,
         )
+        .bind(id)
+        .bind(link)
+        .bind(scanner)
+        .bind(TOO_QUICK)
         .execute(&state.pool)
         .await;
         if let Err(e) = recorded {
@@ -293,5 +354,32 @@ mod tests {
         // Graphic control extension: transparency on, colour index 0.
         assert_eq!(&PIXEL[19..24], &[0x21, 0xf9, 0x04, 0x01, 0x00]);
         assert_eq!(PIXEL[42], 0x3b, "the trailer");
+    }
+}
+
+#[cfg(test)]
+mod scanner_tests {
+    use super::is_scanner;
+
+    #[test]
+    fn gateways_and_clients_are_machines_and_browsers_and_image_proxies_are_not() {
+        for ua in [
+            "Mozilla/5.0 (Windows NT 10.0) Microsoft Outlook SafeLinks Protection",
+            "BarracudaCentral/1.0",
+            "Mozilla/5.0 (compatible; Googlebot/2.1)",
+            "curl/8.5.0",
+            "python-requests/2.31",
+            "Mozilla/5.0 HeadlessChrome/120",
+        ] {
+            assert!(is_scanner(Some(ua)), "{ua}");
+        }
+        for ua in [
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Mobile/15E148",
+            "Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)",
+            "Mozilla/5.0 (Linux; Android 13; Cubot X70) AppleWebKit/537.36 Chrome/120 Mobile",
+        ] {
+            assert!(!is_scanner(Some(ua)), "{ua}");
+        }
+        assert!(!is_scanner(None), "no user agent is not evidence");
     }
 }

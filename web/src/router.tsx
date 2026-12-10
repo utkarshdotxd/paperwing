@@ -158,6 +158,12 @@ const feedbackSourcesRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/feedback-sources")),
 });
 
+const safetyRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "safety",
+  component: lazyRouteComponent(() => import("./routes/safety")),
+});
+
 const sendingDomainsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "sending-domains",
@@ -258,6 +264,7 @@ export const router = createRouter({
       suppressionsRoute,
       relaysRoute,
       feedbackSourcesRoute,
+      safetyRoute,
       sendingDomainsRoute,
       templatesRoute,
       templateRoute,

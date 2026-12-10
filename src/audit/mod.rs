@@ -80,6 +80,7 @@ pub mod actions {
     pub const FEEDBACK_SOURCE_UPDATED: &str = "feedback_source.updated";
     pub const FEEDBACK_SOURCE_DELETED: &str = "feedback_source.deleted";
     pub const FEEDBACK_SOURCE_CREDENTIALS_REPLACED: &str = "feedback_source.credentials_replaced";
+    pub const SAFETY_UPDATED: &str = "safety.updated";
     // Metadata names the domain and, on an update, which fields were sent. Never the DKIM key.
     pub const SENDING_DOMAIN_CREATED: &str = "sending_domain.created";
     pub const SENDING_DOMAIN_UPDATED: &str = "sending_domain.updated";

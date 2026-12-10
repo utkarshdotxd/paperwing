@@ -80,6 +80,8 @@ const NO_REPORT: Report = {
   late_hard_bounces: 0,
   soft_bounces: 0,
   complaints: 0,
+  filtered_opens: 0,
+  filtered_clicks: 0,
   bounce_rate: null,
   complaint_rate: null,
   feedback_collected: false,

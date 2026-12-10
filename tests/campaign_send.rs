@@ -1854,6 +1854,13 @@ async fn a_sent_message_is_tracked_end_to_end(pool: PgPool) {
     .unwrap();
     assert_eq!(links, json!(["https://a.test/go"]));
 
+    // A click this soon after the send is a scanner's (M3c): let the person read the email first.
+    sqlx::query("update messages set sent_at = now() - interval '1 minute' where campaign_id = $1")
+        .bind(id)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+
     f.app
         .server
         .get(&format!("/o/{t}"))

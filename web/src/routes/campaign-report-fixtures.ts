@@ -28,6 +28,8 @@ export const REPORT: Report = {
   late_hard_bounces: 0,
   soft_bounces: 0,
   complaints: 0,
+  filtered_opens: 0,
+  filtered_clicks: 0,
   bounce_rate: 6 / 90,
   complaint_rate: null,
   feedback_collected: false,
