@@ -658,6 +658,19 @@ async fn secrets_and_erased_people_are_not_kept_for_replay(pool: PgPool) {
         .unwrap();
     assert_eq!(kept, 0);
 
+    // An invitation answers with the link that carries its bearer token.
+    f.owner
+        .post(&f.url("invites"))
+        .add_header("idempotency-key", "k-invite")
+        .json(&json!({"email": "new@example.com", "role": "viewer"}))
+        .await
+        .assert_status(StatusCode::CREATED);
+    let kept: i64 = sqlx::query_scalar("select count(*) from idempotency_keys")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0, "an invite link must not be stored");
+
     // A stored answer that names a person goes when the person is erased.
     let r = f
         .owner

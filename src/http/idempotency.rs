@@ -63,6 +63,8 @@ fn never_kept(path: &str) -> bool {
         "/rotate-secret",
         "/webhooks",
         "/invitations",
+        // The invite link carries the bearer token itself.
+        "/invites",
         "/export",
     ]
     .iter()

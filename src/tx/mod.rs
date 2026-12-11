@@ -322,7 +322,7 @@ pub async fn status(
     principal: Principal,
     ApiPath((workspace_id, id)): ApiPath<(Uuid, Uuid)>,
 ) -> ApiResult<Json<MessageStatus>> {
-    authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
+    let access = authorize(&state.pool, &principal, workspace_id, Role::Viewer).await?;
     type Row = (
         i32,
         Option<String>,
@@ -348,7 +348,13 @@ pub async fn status(
         id,
         status,
         attempts,
-        error: if status == Status::Sent { None } else { error },
+        // The relay's own words (a refused connection, a host name) are for the people who set
+        // the relay up: to anyone else they would map the server's network.
+        error: match status {
+            Status::Sent => None,
+            _ if access.role >= Role::Admin => error,
+            _ => error.map(|_| "the message could not be delivered".to_owned()),
+        },
         created_at,
         finished_at: completed_at.or(failed_at),
     }))

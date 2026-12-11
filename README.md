@@ -6,6 +6,18 @@ Paperwing was called NM until December 2026. Every `PAPERWING_` setting is still
 `NM_` name, so an existing `.env` or deployment keeps working; `PAPERWING_` wins when both are set.
 What still carries the old name, and why, is in `docs/adr/0006-renamed-nm-to-paperwing.md`.
 
+## Documentation
+
+| | |
+| --- | --- |
+| [docs/run-locally.md](docs/run-locally.md) | Run the whole product with one command, and send a first test email |
+| [docs/operations.md](docs/operations.md) | Installing for real, backups, upgrades, scaling, what to watch |
+| [docs/configuration.md](docs/configuration.md) | Every setting and command |
+| [docs/security.md](docs/security.md) | What is protected, how, and the known limits |
+| [docs/migrating.md](docs/migrating.md) | Moving from Interspire or listmonk |
+| [docs/performance.md](docs/performance.md) | The performance targets and how to measure them |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is built and what is next |
+
 ## Quick start
 
 Everything runs in a Linux dev container, so Docker and a POSIX shell are all the host needs:
