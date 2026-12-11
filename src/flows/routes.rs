@@ -1143,8 +1143,11 @@ pub async fn pause_flow(
     authorize(&state.pool, &principal, ws, Role::Admin).await?;
     let mut tx = state.pool.begin().await?;
     lock_in(&mut tx, ws, id, &["live"], "only a live flow can be paused").await?;
-    sqlx::query("update flows set status = 'paused', updated_at = now() where id = $1")
+    sqlx::query(
+        "update flows set status = 'paused', updated_at = now() where id = $1 and workspace_id = $2",
+    )
         .bind(id)
+        .bind(ws)
         .execute(&mut *tx)
         .await?;
     sqlx::query(
@@ -1206,9 +1209,10 @@ pub async fn resume_flow(
         "update flows set status = 'live', updated_at = now(),
                 scan_cursor = case when status = 'paused' then now() + interval '60 seconds'
                                    else scan_cursor end
-          where id = $1",
+          where id = $1 and workspace_id = $2",
     )
     .bind(id)
+    .bind(ws)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -1264,8 +1268,11 @@ pub async fn archive_flow(
         "the flow is already archived",
     )
     .await?;
-    sqlx::query("update flows set status = 'archived', updated_at = now() where id = $1")
+    sqlx::query(
+        "update flows set status = 'archived', updated_at = now() where id = $1 and workspace_id = $2",
+    )
         .bind(id)
+        .bind(ws)
         .execute(&mut *tx)
         .await?;
     let exited = sqlx::query(

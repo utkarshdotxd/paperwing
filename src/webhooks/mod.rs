@@ -173,15 +173,32 @@ fn public_v4(ip: Ipv4Addr) -> bool {
 }
 
 fn public_v6(ip: Ipv6Addr) -> bool {
-    let first = ip.segments()[0];
+    let s = ip.segments();
+    let embedded =
+        |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+    // Forms that carry an IPv4 address take that address's verdict: ::a.b.c.d (also `::1`),
+    // NAT64 64:ff9b::/96 and 6to4 2002::/16. On a network that translates them, they reach it.
+    if s[..6].iter().all(|x| *x == 0) {
+        return public_v4(embedded(s[6], s[7]));
+    }
+    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6].iter().all(|x| *x == 0) {
+        return public_v4(embedded(s[6], s[7]));
+    }
+    if s[0] == 0x2002 {
+        return public_v4(embedded(s[1], s[2]));
+    }
+    let first = s[0];
     !(ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_multicast()
         // fc00::/7 unique local, fe80::/10 link local.
         || (first & 0xfe00) == 0xfc00
         || (first & 0xffc0) == 0xfe80
-        // 2001:db8::/32 documentation.
-        || (first == 0x2001 && ip.segments()[1] == 0x0db8))
+        // 2001:db8::/32 documentation, 2001::/32 Teredo.
+        || (first == 0x2001 && (s[1] == 0x0db8 || s[1] == 0))
+        // fec0::/10 site local, 100::/64 discard.
+        || (first & 0xffc0) == 0xfec0
+        || (first == 0x0100 && s[1..4].iter().all(|x| *x == 0)))
 }
 
 /// Why a URL cannot be an endpoint, or `None`. Checked when it is saved; delivery checks again,
@@ -500,6 +517,12 @@ mod tests {
             "fd00::1",
             "::ffff:10.0.0.1",
             "::ffff:127.0.0.1",
+            "64:ff9b::a9fe:a9fe",
+            "2002:a9fe:a9fe::1",
+            "::10.0.0.1",
+            "2001::1",
+            "fec0::1",
+            "100::1",
         ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip}");
         }
