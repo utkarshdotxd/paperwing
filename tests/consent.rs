@@ -997,6 +997,7 @@ async fn every_membership_status_write_in_the_tree_has_a_consent_row(pool: PgPoo
             "flows/engine.rs",
             "lists/mod.rs",
             "lists/routes.rs",
+            "migrate/apply.rs",
             "public/confirm.rs",
             "public/forms.rs",
             "public/unsubscribe.rs",

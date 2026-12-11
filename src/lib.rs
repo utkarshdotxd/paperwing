@@ -20,6 +20,7 @@ pub mod http;
 pub mod lists;
 pub mod mail;
 pub mod mcp;
+pub mod migrate;
 pub mod openapi;
 pub mod pagination;
 pub mod public;

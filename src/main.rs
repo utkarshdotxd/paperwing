@@ -4,7 +4,7 @@ use clap::Parser;
 use paperwing::{
     audit::{self, Actor, AuditEvent, actions},
     auth::sessions,
-    cli::{AdminCommand, Cli, Command, KeysCommand},
+    cli::{AdminCommand, Cli, Command, ImportCommand, KeysCommand},
     config::Config,
     db,
     error::ApiError,
@@ -33,6 +33,40 @@ async fn main() -> anyhow::Result<()> {
             telemetry::init_logging(cfg.log_format);
             let pool = db::connect(&cfg).await?;
             admin(cmd, &pool).await?;
+        }
+        Command::Import(cmd) => {
+            let cfg = Config::load()?;
+            telemetry::init_logging(cfg.log_format);
+            let pool = db::connect(&cfg).await?;
+            let secrets = paperwing::crypto::secrets::Secrets::new(&cfg.secret_key);
+            let (system, workspace, dry_run) = match &cmd {
+                ImportCommand::Interspire {
+                    workspace, dry_run, ..
+                } => ("import:interspire", workspace.clone(), *dry_run),
+                ImportCommand::Listmonk {
+                    workspace, dry_run, ..
+                } => ("import:listmonk", workspace.clone(), *dry_run),
+            };
+            let mut applier =
+                paperwing::migrate::apply::Applier::new(pool, &workspace, secrets, system, dry_run)
+                    .await?;
+            match cmd {
+                ImportCommand::Interspire {
+                    mysql_url,
+                    table_prefix,
+                    ..
+                } => {
+                    paperwing::migrate::interspire::run(&mysql_url, &table_prefix, &mut applier)
+                        .await?
+                }
+                ImportCommand::Listmonk { database_url, .. } => {
+                    paperwing::migrate::listmonk::run(&database_url, &mut applier).await?
+                }
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&applier.finish().await?)?
+            );
         }
         // THE THREE MODES, and the split is the point of spec M2a section 5.1: `serve` does not
         // send. An operator who scales the API to four replicas must not thereby quadruple their
