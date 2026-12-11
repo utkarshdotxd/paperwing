@@ -205,18 +205,20 @@ function Page({ ws }: { ws: string }) {
                           >
                             Delete
                           </Button>
-                          {result && result !== "pending" ? (
-                            result.ok ? (
-                              <p role="status" className="mt-1 text-sm">
+                          {/* The region is always present: a live region that arrives with its text is not announced. */}
+                          <div role="status">
+                            {result && result !== "pending" && result.ok ? (
+                              <p className="mt-1 text-sm">
                                 Connected. In the last hour it saw {result.log_records ?? 0} log
                                 record{result.log_records === 1 ? "" : "s"} it reads, and the
                                 relay&apos;s suppression list is readable.
                               </p>
-                            ) : (
-                              <p role="alert" className="mt-1 text-sm text-danger-text wrap-anywhere">
-                                {result.error ?? "The connection failed."}
-                              </p>
-                            )
+                            ) : null}
+                          </div>
+                          {result && result !== "pending" && !result.ok ? (
+                            <p role="alert" className="mt-1 text-sm text-danger-text wrap-anywhere">
+                              {result.error ?? "The connection failed."}
+                            </p>
                           ) : null}
                         </td>
                       </tr>

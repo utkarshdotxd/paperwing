@@ -306,6 +306,15 @@ pub async fn create_checked(
         Some(d) if d.is_unique_violation() => ApiError::Conflict("email-taken"),
         _ => e.into(),
     })?;
+    // Here, not in each caller: the route, the bulk upsert and a form sign-up all create through
+    // this function, and a caller inside a savepoint rolls the event back with the contact.
+    crate::webhooks::emit(
+        &mut *db,
+        workspace_id,
+        "contact.created",
+        serde_json::json!({ "contact_id": id }),
+    )
+    .await?;
     Ok(id)
 }
 

@@ -424,3 +424,16 @@ impl Fx {
         api_key(&self.admin, self.ws, "admin").await
     }
 }
+
+/// A tool call is charged to its key once, for `/mcp`: the API call it makes is not charged again,
+/// so a key gets the whole 600 a minute. 350 calls would have used 700 if each counted twice.
+#[sqlx::test]
+async fn a_tool_call_is_charged_to_the_key_once(pool: PgPool) {
+    let f = fx(&pool).await;
+    for i in 0..350 {
+        let r = f
+            .tool(&f.viewer, "search_contacts", json!({"q": "ada@"}))
+            .await;
+        assert_eq!(r["isError"], false, "call {i} was refused: {r}");
+    }
+}

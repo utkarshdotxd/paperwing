@@ -85,6 +85,17 @@ impl FromRequestParts<AppState> for Principal {
         if let Some(key) = bearer(&parts.headers) {
             return match api_keys::resolve(&state.pool, key).await? {
                 Some(k) => {
+                    if parts
+                        .extensions
+                        .get::<crate::http::rate_limit::QuotaCharged>()
+                        .is_some()
+                    {
+                        return Ok(Principal::ApiKey {
+                            key_id: k.key_id,
+                            workspace_id: k.workspace_id,
+                            role: k.role,
+                        });
+                    }
                     let quota = state.api_limit.check(k.key_id);
                     if let Some(slot) = parts.extensions.get::<crate::http::rate_limit::QuotaSlot>()
                     {

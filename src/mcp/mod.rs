@@ -558,8 +558,8 @@ async fn unconfirmed(
 /// gate is left out because every call here is bearer-authenticated and carries no cookie. Built
 /// once per app: assembling every route, and the API documentation with them, is not free.
 ///
-/// A tool call counts twice against its key's per-minute budget: once for `/mcp` itself and once
-/// for the API call it makes. So a key gets about 300 tool calls a minute.
+/// A tool call counts once against its key's per-minute budget, for `/mcp` itself: the API call it
+/// makes carries [`rate_limit::QuotaCharged`] and is not charged again.
 fn inner(state: &AppState) -> &Router {
     state.mcp_router.get_or_init(|| {
         crate::http::routes()
@@ -616,6 +616,7 @@ async fn dispatch(
     let Ok(mut req) = req.body(payload) else {
         return tool_text("the request could not be built".to_owned(), true);
     };
+    req.extensions_mut().insert(rate_limit::QuotaCharged);
     // The caller's address, so the audit rows an agent's writes leave still say where from.
     if let Some(ip) = meta.ip {
         req.extensions_mut()
