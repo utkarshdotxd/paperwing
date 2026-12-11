@@ -32,6 +32,36 @@ pub enum Command {
     /// Account administration (reads the password from the first line of stdin)
     #[command(subcommand)]
     Admin(AdminCommand),
+    /// Move another system's lists, contacts, unsubscribes and bounces into a workspace
+    #[command(subcommand)]
+    Import(ImportCommand),
+}
+
+#[derive(Subcommand)]
+pub enum ImportCommand {
+    /// Read an Interspire Email Marketer 6 database (read-only)
+    Interspire {
+        /// MySQL URL; prefer the environment variable, a URL on the command line shows in `ps`
+        #[arg(long, env = "PAPERWING_IMPORT_MYSQL_URL", hide_env_values = true)]
+        mysql_url: String,
+        #[arg(long, default_value = "email_")]
+        table_prefix: String,
+        /// Slug of the workspace to import into
+        #[arg(long)]
+        workspace: String,
+        /// Do everything, report the counts, and roll it back
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Read a listmonk (v2 or later) Postgres database (read-only)
+    Listmonk {
+        #[arg(long, env = "PAPERWING_IMPORT_LISTMONK_URL", hide_env_values = true)]
+        database_url: String,
+        #[arg(long)]
+        workspace: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
