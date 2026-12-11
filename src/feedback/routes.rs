@@ -312,7 +312,9 @@ fn endpoint(v: &str) -> Result<Option<String>, FieldError> {
 /// the region and the endpoint when it is built; a throwaway key stands in for the real one,
 /// which is checked on its own.
 fn check_config(cfg: &OciConfig, errors: &mut Vec<FieldError>) {
-    let pem = include_str!("../../tests/fixtures/dkim/signing-2048-pkcs8.pem");
+    // A copy of the test key, kept under `src/` because the release image's build context holds no
+    // `tests/`: reaching into it stopped `cargo build --release` in the image from compiling.
+    let pem = include_str!("config-check-key.pem");
     if let Err(FetchError::Config(m)) = OciSource::new(cfg.clone(), pem) {
         let field = if m.contains("region") {
             "region"
