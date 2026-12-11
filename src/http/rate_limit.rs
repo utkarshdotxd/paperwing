@@ -271,6 +271,12 @@ impl QuotaSlot {
     }
 }
 
+/// Marks an in-process request whose caller has already been charged for it (an MCP tool call:
+/// `/mcp` charged the key, so the API call it makes must not charge it again). Only code in this
+/// process can set a request extension, so a client cannot send one.
+#[derive(Clone, Copy)]
+pub struct QuotaCharged;
+
 /// Gives every request a [`QuotaSlot`] and copies what the extractor stored onto the response.
 pub async fn api_quota(
     mut req: axum::extract::Request,

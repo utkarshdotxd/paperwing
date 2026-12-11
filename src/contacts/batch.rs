@@ -16,7 +16,7 @@
 
 use axum::{Json, Router, extract::DefaultBodyLimit, routing::post};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::Acquire;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -175,7 +175,6 @@ pub async fn batch_upsert(
     work.sort_by(|a, b| a.2.email.cmp(&b.2.email));
     for slice in work.chunks(SLICE) {
         let mut tx = state.pool.begin().await?;
-        let mut created_here: Vec<Value> = Vec::new();
         for (index, new, checked) in slice {
             // A savepoint per contact: a refused insert must not poison the slice's transaction.
             let mut sp = tx.begin().await?;
@@ -224,9 +223,6 @@ pub async fn batch_upsert(
             match outcome {
                 Ok((status, id)) => {
                     sp.commit().await?;
-                    if status == "created" {
-                        created_here.push(json!({ "contact_id": id }));
-                    }
                     results[*index] = Some(ItemResult {
                         index: *index,
                         status,
@@ -241,9 +237,6 @@ pub async fn batch_upsert(
                 Err(other) => return Err(other),
             }
         }
-        // In the slice's own transaction: a contact that committed has its event, and one that
-        // did not has none.
-        crate::webhooks::emit_many(&mut *tx, ws, "contact.created", created_here).await?;
         tx.commit().await?;
     }
 

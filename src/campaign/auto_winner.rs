@@ -313,12 +313,20 @@ pub async fn evaluate(db: &PgPool) -> sqlx::Result<usize> {
             .bind(w.workspace_id)
             .bind(w.id)
             .bind(format!("\u{201c}{}\u{201d} has a winner", w.name))
-            .bind(format!(
-                "Variant {} won on {} ({:.1}% of the emails sent). The rest of the audience is being sent it now.",
-                variant + 1,
-                w.metric,
-                rate * 100.0
-            ))
+            .bind(if rate == 0.0 {
+                format!(
+                    "No {} were recorded in the test, so variant {} was chosen by default. The rest of the audience is being sent it now.",
+                    w.metric,
+                    variant + 1
+                )
+            } else {
+                format!(
+                    "Variant {} won on {} ({:.1}% of the emails sent). The rest of the audience is being sent it now.",
+                    variant + 1,
+                    w.metric,
+                    rate * 100.0
+                )
+            })
             .execute(&mut *tx)
             .await?;
             decided += 1;

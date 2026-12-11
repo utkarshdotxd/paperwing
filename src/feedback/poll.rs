@@ -154,13 +154,15 @@ pub async fn poll_once(
 
 /// One tick: claim what is due and poll it. Returns how many sources were polled.
 pub async fn tick(pool: &PgPool, secrets: &Arc<Secrets>) -> sqlx::Result<usize> {
-    let due = claim(pool, 16).await?;
-    let n = due.len();
-    let mut set = JoinSet::new();
-    let mut queue = due.into_iter();
-    loop {
-        while set.len() < CONCURRENCY {
-            let Some(d) = queue.next() else { break };
+    // Claim only what runs now: a lease taken for a source that waits behind others can lapse, and
+    // a second worker would then poll it too.
+    let mut n = 0;
+    for _ in 0..8 {
+        let due = claim(pool, CONCURRENCY as i64).await?;
+        let got = due.len();
+        n += got;
+        let mut set = JoinSet::new();
+        for d in due {
             let (pool, secrets) = (pool.clone(), Arc::clone(secrets));
             set.spawn(async move {
                 if let Err(e) = run(&pool, &secrets, &d).await {
@@ -168,7 +170,8 @@ pub async fn tick(pool: &PgPool, secrets: &Arc<Secrets>) -> sqlx::Result<usize> 
                 }
             });
         }
-        if set.join_next().await.is_none() {
+        while set.join_next().await.is_some() {}
+        if got < CONCURRENCY {
             break;
         }
     }

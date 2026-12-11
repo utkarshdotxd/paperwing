@@ -274,13 +274,6 @@ pub async fn create_contact(
         },
     )
     .await?;
-    crate::webhooks::emit(
-        &mut *tx,
-        workspace_id,
-        "contact.created",
-        json!({ "contact_id": id }),
-    )
-    .await?;
     let contact = get(&mut tx, workspace_id, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(contact)))
