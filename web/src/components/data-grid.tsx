@@ -242,7 +242,7 @@ export function DataGrid<T>({
       data-scroller
       aria-busy={busy || undefined}
       className={
-        "@container relative max-h-[70vh] overflow-auto rounded-md border border-border bg-surface" +
+        "@container relative max-h-[70vh] overflow-auto rounded-lg border border-border bg-surface shadow-card" +
         (busy ? " opacity-60" : "")
       }
     >
@@ -329,7 +329,7 @@ export function DataGrid<T>({
 }
 
 // Opaque, so rows scrolling under it do not show through; `top-0` on the cell, not the `<thead>`.
-const HEAD = "sticky top-0 z-2 border-b border-border bg-sunken text-left font-medium";
+const HEAD = "sticky top-0 z-2 border-b border-border bg-surface text-left font-medium";
 
 type RowProps<T> = {
   row: T;

@@ -150,7 +150,7 @@ function Edit({ ws, template, canEdit }: { ws: string; template: Template; canEd
 
   return (
     <div className="mt-4">
-      <h2 className="text-xl font-semibold wrap-anywhere">{template.name}</h2>
+      <h2 className="text-2xl font-semibold wrap-anywhere">{template.name}</h2>
       <p className="mt-1 text-fg-muted">{kindName(template.kind)}</p>
 
       {!canEdit ? (

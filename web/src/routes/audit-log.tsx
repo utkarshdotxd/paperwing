@@ -97,11 +97,11 @@ function AuditLogPage({ id }: { id: string }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Audit log</h2>
+      <h2 className="text-2xl font-semibold">Audit log</h2>
       {error ? <Alert>{error}</Alert> : null}
       <TableScroller label="Audit log table"><table className="mt-4 w-full text-left">
         <thead>
-          <tr className="border-b border-gray-300 dark:border-gray-700">
+          <tr className="border-b border-border">
             <th scope="col">Time</th>
             <th scope="col">Action</th>
             <th scope="col">Actor</th>
@@ -111,7 +111,7 @@ function AuditLogPage({ id }: { id: string }) {
         </thead>
         <tbody>
           {entries.map((entry) => (
-            <tr className="border-b border-gray-300 dark:border-gray-700" key={entry.id}>
+            <tr className="border-b border-border" key={entry.id}>
               <td className="py-2">{new Date(entry.created_at).toLocaleString()}</td>
               <td className="py-2 font-mono">{entry.action}</td>
               <td className="py-2 break-all">{actorOf(entry)}</td>

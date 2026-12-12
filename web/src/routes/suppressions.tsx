@@ -14,6 +14,7 @@ import { EmptyState } from "../components/empty-state";
 import { ErrorState } from "../components/error-state";
 import { Alert, Field } from "../components/field";
 import { CONTROL } from "../components/input";
+import { StandalonePage } from "../components/page-frame";
 import { Select } from "../components/select";
 import { Skeleton } from "../components/skeleton";
 import { TableScroller } from "../components/table-scroller";
@@ -72,11 +73,7 @@ export default function Suppressions() {
 export function InstanceSuppressions() {
   const me = useMe();
   return (
-    <main className="mx-auto max-w-4xl p-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Paperwing</h1>
-        {me.data ? <p>Signed in as {me.data.email}</p> : null}
-      </div>
+    <StandalonePage title="Instance suppressions" width="4xl">
       <p className="mt-4">
         <Link className="text-accent-text underline" to="/">
           Back to your workspaces
@@ -92,7 +89,7 @@ export function InstanceSuppressions() {
       ) : (
         <Page ws={null} canAdd canLift />
       )}
-    </main>
+    </StandalonePage>
   );
 }
 
@@ -176,7 +173,7 @@ function Page({ ws, canAdd, canLift }: { ws: string | null; canAdd: boolean; can
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">{ws ? "Suppressions" : "Instance suppressions"}</h2>
+      <h2 className="text-2xl font-semibold">{ws ? "Suppressions" : "Instance suppressions"}</h2>
       <p className="mt-2 text-fg-muted">
         {ws
           ? "Addresses and domains this workspace will not mail. Instance-wide blocks are not shown here and a workspace admin cannot see them, so an empty list does not mean an address can be mailed. To check one contact, open its Mailing status."

@@ -69,7 +69,7 @@ function AllFlows({ ws, slug, canCreate }: { ws: string; slug: string; canCreate
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Automations</h2>
+        <h2 className="text-2xl font-semibold">Automations</h2>
         {canCreate ? (
           <Button variant="solid" onClick={() => setCreating(true)}>
             New flow

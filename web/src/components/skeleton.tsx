@@ -12,7 +12,7 @@ export function Skeleton({ label, rows = 1 }: { label: string; rows?: number }) 
         <div
           key={row}
           aria-hidden="true"
-          className="h-(--row-h) border-b border-border bg-sunken motion-safe:animate-pulse"
+          className="mb-1 h-(--row-h) rounded-md bg-sunken motion-safe:animate-pulse"
         />
       ))}
     </div>

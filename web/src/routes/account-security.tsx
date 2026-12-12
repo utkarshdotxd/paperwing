@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { api, problemMessage, problemType } from "../api/client";
+import { buttonClass } from "../components/button";
+import { StandalonePage } from "../components/page-frame";
 import { registerPasskey } from "../lib/passkeys";
 import { useMe } from "../lib/session";
 import { Alert, BUTTON, CARD, CopyButton, Field, SECONDARY_BUTTON } from "../lib/ui";
@@ -12,8 +14,7 @@ export default function AccountSecurity() {
   const me = useMe();
 
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-2xl font-semibold">Security</h1>
+    <StandalonePage title="Security">
       {me.isPending || !me.data ? (
         <p className="mt-4">Loading…</p>
       ) : (
@@ -23,7 +24,7 @@ export default function AccountSecurity() {
           <Passkeys />
         </>
       )}
-    </main>
+    </StandalonePage>
   );
 }
 
@@ -83,7 +84,7 @@ function ChangePassword() {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Password</h2>
+      <h2 className="text-2xl font-semibold">Password</h2>
       <form onSubmit={submit} noValidate>
         <Field
           id="current-password"
@@ -108,7 +109,7 @@ function ChangePassword() {
           onChange={(e) => setNext(e.target.value)}
         />
         {formError ? <Alert>{formError}</Alert> : null}
-        {done ? <p className="mt-2 text-green-800 dark:text-green-300">Password changed.</p> : null}
+        {done ? <p className="mt-2 text-success-text">Password changed.</p> : null}
         <button className={BUTTON} type="submit" disabled={busy}>
           Change password
         </button>
@@ -207,7 +208,7 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Two-factor sign-in</h2>
+      <h2 className="text-2xl font-semibold">Two-factor sign-in</h2>
 
       {codes ? <RecoveryCodes codes={codes} onSaved={() => setCodes(null)} /> : null}
 
@@ -394,14 +395,14 @@ function Passkeys() {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Passkeys</h2>
+      <h2 className="text-2xl font-semibold">Passkeys</h2>
       {passkeys.data && passkeys.data.length > 0 ? (
         <ul className="mt-4">
           {passkeys.data.map((passkey) => (
             <li className="flex items-center justify-between border-b border-gray-300 py-2 dark:border-gray-700" key={passkey.id}>
               <span>{passkey.name}</span>
               <button
-                className="rounded border border-gray-500 px-3 py-1 text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-gray-400 dark:text-blue-200"
+                className={buttonClass("outline")}
                 type="button"
                 aria-label={`Remove ${passkey.name}`}
                 onClick={() => remove.mutate(passkey.id)}

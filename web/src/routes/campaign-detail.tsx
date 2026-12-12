@@ -213,7 +213,7 @@ function Editor({ c, ws, slug, role, zone }: { c: Campaign; ws: string; slug: st
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold wrap-anywhere">{c.name}</h2>
+        <h2 className="text-2xl font-semibold wrap-anywhere">{c.name}</h2>
         <StateBadge state={c.state} />
         {can.includes("send") ? (
           <Button

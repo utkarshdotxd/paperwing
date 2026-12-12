@@ -603,7 +603,7 @@ function ContactsPage({
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Contacts</h2>
+        <h2 className="text-2xl font-semibold">Contacts</h2>
         <div className="flex flex-wrap items-center gap-3">
           {canExport ? <Button onClick={() => setExporting(true)}>Export CSV</Button> : null}
           {canEdit ? (

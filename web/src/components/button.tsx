@@ -5,14 +5,15 @@ import type { ComponentProps } from "react";
 export type ButtonVariant = "solid" | "outline" | "ghost" | "danger-solid" | "danger-ghost";
 
 const BASE =
-  "inline-flex min-h-(--control-h) min-w-(--tap-min) items-center justify-center gap-2 " +
-  "rounded-sm px-3 font-medium disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-(--control-h) min-w-(--tap-min) cursor-pointer items-center justify-center gap-2 " +
+  "rounded-full px-4 font-medium select-none disabled:cursor-not-allowed disabled:opacity-50";
 
 const VARIANT: Record<ButtonVariant, string> = {
   // One per view.
   solid: "bg-accent text-on-accent hover:bg-accent-hover",
-  outline: "border border-border-strong bg-surface text-fg hover:bg-sunken",
-  ghost: "text-fg hover:bg-sunken",
+  // iOS's "tinted gray": no outline, a filled capsule that darkens a step on hover.
+  outline: "bg-sunken text-fg hover:bg-border",
+  ghost: "text-accent-text hover:bg-accent-subtle",
   "danger-solid": "bg-danger text-on-danger hover:bg-danger/90",
   "danger-ghost": "text-danger-text hover:bg-danger-subtle",
 };

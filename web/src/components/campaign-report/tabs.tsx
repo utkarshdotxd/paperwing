@@ -19,7 +19,7 @@ const LABEL: Record<Tab, string> = {
 /** The tab is in the URL (`?tab=`), so one can be linked and a Refresh does not lose it. */
 export function ReportTabs({ slug, campaignId, active }: { slug: string; campaignId: string; active: Tab }) {
   return (
-    <nav aria-label="Report sections" className="mt-6 flex flex-wrap gap-1 border-b border-border">
+    <nav aria-label="Report sections" className="mt-6 inline-flex max-w-full flex-wrap gap-1 rounded-full bg-sunken p-1">
       {TABS.map((t) => (
         <Link
           key={t}
@@ -28,8 +28,8 @@ export function ReportTabs({ slug, campaignId, active }: { slug: string; campaig
           search={{ tab: t }}
           replace
           aria-current={t === active ? "page" : undefined}
-          className={`min-h-(--control-h) inline-flex items-center px-3 ${
-            t === active ? "border-b-2 border-accent font-semibold" : "text-accent-text underline"
+          className={`inline-flex min-h-8 items-center rounded-full px-3.5 no-underline ${
+            t === active ? "bg-surface font-semibold text-fg shadow-card" : "font-medium text-fg-muted hover:text-fg"
           }`}
         >
           {LABEL[t]}

@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { api, problemDetail, problemType } from "../api/client";
+import { AuthPage } from "../components/page-frame";
 import { nextPath } from "../lib/navigation";
 import { signInWithPasskey } from "../lib/passkeys";
 import { BUTTON, Field, SECONDARY_BUTTON } from "../lib/ui";
@@ -110,8 +111,7 @@ export default function Login() {
   }
 
   return (
-    <main className="mx-auto max-w-sm p-8">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
+    <AuthPage title="Sign in">
 
       {secondFactor ? (
         <form onSubmit={submitSecondFactor} noValidate>
@@ -185,6 +185,6 @@ export default function Login() {
           </button>
         </form>
       )}
-    </main>
+    </AuthPage>
   );
 }

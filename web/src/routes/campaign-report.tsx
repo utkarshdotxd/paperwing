@@ -83,7 +83,7 @@ export default function CampaignReportPage() {
               Back to the campaign
             </Link>
           </p>
-          <h2 className="mt-2 text-xl font-semibold wrap-anywhere">Report: {campaign.data.name}</h2>
+          <h2 className="mt-2 text-2xl font-semibold wrap-anywhere">Report: {campaign.data.name}</h2>
           {!launched ? (
             <p className="mt-4">This campaign has not started sending, so it has no report yet.</p>
           ) : (

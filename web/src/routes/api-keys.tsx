@@ -84,7 +84,7 @@ function ApiKeyList({ id, myRole }: { id: string; myRole: Role }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">API keys</h2>
+      <h2 className="text-2xl font-semibold">API keys</h2>
 
       {created ? <NewKey created={created} onStored={() => setCreated(null)} /> : null}
 
@@ -96,7 +96,7 @@ function ApiKeyList({ id, myRole }: { id: string; myRole: Role }) {
       {keys.data && keys.data.length > 0 ? (
         <TableScroller label="API keys table"><table className="mt-4 w-full text-left">
           <thead>
-            <tr className="border-b border-gray-300 dark:border-gray-700">
+            <tr className="border-b border-border">
               <th scope="col">Name</th>
               <th scope="col">Role</th>
               <th scope="col">Prefix</th>
@@ -109,7 +109,7 @@ function ApiKeyList({ id, myRole }: { id: string; myRole: Role }) {
           </thead>
           <tbody>
             {keys.data.map((key) => (
-              <tr className="border-b border-gray-300 dark:border-gray-700" key={key.id}>
+              <tr className="border-b border-border" key={key.id}>
                 <td className="py-2 wrap-anywhere">{key.name}</td>
                 <td className="py-2">{key.role}</td>
                 <td className="py-2 font-mono">nm_{key.prefix}</td>
@@ -190,7 +190,7 @@ function NewKey({
       role="dialog"
       aria-labelledby="new-key-title"
       tabIndex={-1}
-      className="mt-4 rounded border-2 border-blue-700 p-4 dark:border-blue-300"
+      className="mt-4 rounded-lg border-2 border-accent bg-accent-subtle p-5"
     >
       <h3 className="font-semibold" id="new-key-title">
         Copy {created.name} now

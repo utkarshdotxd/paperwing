@@ -148,7 +148,7 @@ function Page({ ws, canEdit }: { ws: string; canEdit: boolean }) {
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Sending domains</h2>
+      <h2 className="text-2xl font-semibold">Sending domains</h2>
       <p className="mt-2 text-fg-muted">
         The domains this workspace may send as. Each needs SPF, DKIM, DMARC and a return-path
         record in DNS; mail from a domain that is missing them is likely to land in spam or be

@@ -16,10 +16,10 @@ type DialogProps = Omit<ComponentProps<"dialog">, "open" | "title"> & {
 // centres a modal dialog, so `m-auto` is restored here.
 const SHAPE = {
   dialog:
-    "m-auto w-[min(32rem,calc(100%-2rem))] rounded-lg " +
+    "m-auto w-[min(34rem,calc(100%-2rem))] rounded-xl " +
     // Under 40rem a centred dialog with the keyboard open shows about two fields: a bottom sheet.
     "max-sm:mb-0 max-sm:mt-auto max-sm:max-h-[90dvh] max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none",
-  drawer: "my-0 me-0 ms-auto h-dvh max-h-none w-[min(36rem,100%)] max-w-full rounded-none",
+  drawer: "my-0 me-0 ms-auto h-dvh max-h-none w-[min(36rem,100%)] max-w-full rounded-none rounded-s-xl",
 };
 
 /**
@@ -65,12 +65,13 @@ export function Dialog({
       aria-labelledby={titleId}
       onClose={onClose}
       className={
-        "border border-border bg-surface p-6 text-fg shadow-dialog backdrop:bg-backdrop " +
+        "border border-border bg-surface p-7 text-fg shadow-dialog backdrop:bg-backdrop backdrop:backdrop-blur-sm " +
+        (variant === "drawer" ? "open:animate-[drawer-in_var(--dur-3)_var(--ease-out)] " : "open:animate-[dialog-in_var(--dur-2)_var(--ease-out)] ") +
         `${SHAPE[variant]}${className ? ` ${className}` : ""}`
       }
       {...rest}
     >
-      <h2 id={titleId} ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
+      <h2 id={titleId} ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
         {title}
       </h2>
       {open ? children : null}

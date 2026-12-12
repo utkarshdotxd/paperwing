@@ -16,6 +16,8 @@ export default defineConfig({
     baseURL: BASE_URL,
     // A TOTP secret and ten recovery codes cross these screens. A trace, a video or a failure
     // screenshot would write them to disk, so none of the three is ever recorded.
+    // The screens ease in. Axe reads a colour mid-fade as undecidable, and a test has no use for the motion.
+    reducedMotion: "reduce",
     trace: "off",
     video: "off",
     screenshot: "off",

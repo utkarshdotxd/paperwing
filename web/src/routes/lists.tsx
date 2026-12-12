@@ -66,7 +66,7 @@ function AllLists({ ws, slug, canEdit }: { ws: string; slug: string; canEdit: bo
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Lists</h2>
+        <h2 className="text-2xl font-semibold">Lists</h2>
         {canEdit ? (
           <Button variant="solid" onClick={() => setCreating(true)}>
             New list
@@ -327,7 +327,7 @@ function Detail({
         </EmptyState>
       ) : (
         <>
-          <h2 className="mt-4 text-xl font-semibold wrap-anywhere">{list.data.name}</h2>
+          <h2 className="mt-4 text-2xl font-semibold wrap-anywhere">{list.data.name}</h2>
           {canEdit ? <ListActions ws={ws} slug={slug} list={list.data} /> : null}
           <Settings list={list.data} />
           {/* Its own component and query: the count is slow on a big list and blocks nothing. */}

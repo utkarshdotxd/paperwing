@@ -110,7 +110,7 @@ function Fields({ ws, admin }: { ws: string; admin: boolean }) {
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Custom fields</h2>
+        <h2 className="text-2xl font-semibold">Custom fields</h2>
         {admin ? (
           <Button variant="solid" onClick={() => setForm("new")}>
             New field

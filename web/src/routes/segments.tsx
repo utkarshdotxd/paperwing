@@ -239,7 +239,7 @@ function AllSegments({ ws, slug, canEdit }: { ws: string; slug: string; canEdit:
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Segments</h2>
+        <h2 className="text-2xl font-semibold">Segments</h2>
         {/* Absent rather than disabled below editor: a control nobody may use is not a control.
             With no segments yet the empty state carries the one offer, so it is not doubled. */}
         {canEdit && rows.length > 0 ? (

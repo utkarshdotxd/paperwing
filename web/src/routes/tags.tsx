@@ -105,7 +105,7 @@ function AllTags({ ws, canEdit }: { ws: string; canEdit: boolean }) {
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Tags</h2>
+      <h2 className="text-2xl font-semibold">Tags</h2>
       {canEdit ? (
         <form onSubmit={add} className="mt-2 max-w-md">
           <Field

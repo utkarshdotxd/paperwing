@@ -59,7 +59,7 @@ function Page({ ws, canEdit }: { ws: string; canEdit: boolean }) {
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Sending limits</h2>
+      <h2 className="text-2xl font-semibold">Sending limits</h2>
       <p className="mt-2 text-fg-muted">
         A campaign that goes over a limit is paused by itself, once, and you are told. Resume it when you have found the cause;
         it will not be paused automatically again.
