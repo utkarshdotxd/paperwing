@@ -5,6 +5,7 @@ import { useParams } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import { api, problemMessage } from "../api/client";
+import { AuthPage } from "../components/page-frame";
 import { fetchMeOrNull } from "../lib/session";
 import { Alert, BUTTON, Field } from "../lib/ui";
 
@@ -73,7 +74,7 @@ export default function Invite() {
       {account_exists && !signedIn ? (
         <p className="mt-6">
           <a
-            className="font-medium text-blue-800 underline dark:text-blue-200"
+            className="font-medium text-accent-text underline"
             href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
           >
             Sign in to accept
@@ -116,9 +117,6 @@ export default function Invite() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-sm p-8">
-      <h1 className="text-2xl font-semibold">Invitation</h1>
-      {children}
-    </main>
+    <AuthPage title="Invitation">{children}</AuthPage>
   );
 }

@@ -194,7 +194,7 @@ export default function ImportDetail() {
   } else if (status === "running") {
     body = (
       <div role="status" className={CARD}>
-        <h2 className="text-xl font-semibold">This import is running</h2>
+        <h2 className="text-2xl font-semibold">This import is running</h2>
         <p className="mt-2 text-fg-muted wrap-anywhere">
           {report.data.filename} has not finished. This page asks again every few seconds and shows
           the report when it is done.

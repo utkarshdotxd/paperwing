@@ -18,7 +18,7 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="rounded-md border border-danger bg-surface p-6">
+    <div role="alert" className="rounded-lg border border-danger bg-danger-subtle p-6">
       <h2 className="text-lg font-semibold">{title}</h2>
       {children ? <p className="mt-2 text-fg-muted">{children}</p> : null}
       {onRetry ? (

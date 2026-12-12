@@ -83,7 +83,7 @@ function Page({ ws, canEdit }: { ws: string; canEdit: boolean }) {
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Relays</h2>
+      <h2 className="text-2xl font-semibold">Relays</h2>
       <p className="mt-2 text-fg-muted">
         The SMTP services this workspace&apos;s mail leaves through. Mail goes out through the
         enabled relays in failover order, lowest first, and falls to the next when one is down.

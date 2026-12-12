@@ -51,7 +51,7 @@ function Page({ ws, canEdit }: { ws: string; canEdit: boolean }) {
   });
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Brand kit</h2>
+      <h2 className="text-2xl font-semibold">Brand kit</h2>
       <p className="mt-2 text-fg-muted">
         The logo, colours, font and footer this workspace applies to its templates. There is one
         brand kit per workspace.

@@ -60,7 +60,7 @@ function AllForms({ ws, slug, canEdit }: { ws: string; slug: string; canEdit: bo
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold">Forms</h2>
+        <h2 className="text-2xl font-semibold">Forms</h2>
         {canEdit ? (
           <Button variant="solid" onClick={() => setCreating(true)}>
             New form

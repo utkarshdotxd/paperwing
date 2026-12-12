@@ -300,6 +300,11 @@ export const router = createRouter({
       importRoute,
     ]),
   ]),
+  // Snappy: a screen's code is fetched when a pointer or focus gets near its link, so the click
+  // finds it already loaded. 50ms of hover is the usual "they meant it" threshold.
+  defaultPreload: "intent",
+  defaultPreloadDelay: 50,
+  scrollRestoration: true,
 });
 
 declare module "@tanstack/react-router" {

@@ -21,7 +21,7 @@ export default function Webhooks() {
   if (workspace.role !== "admin" && workspace.role !== "owner") {
     return (
       <section className={CARD}>
-        <h2 className="text-xl font-semibold">Webhooks</h2>
+        <h2 className="text-2xl font-semibold">Webhooks</h2>
         <p className="mt-4">Webhooks are set up by a workspace admin.</p>
       </section>
     );
@@ -150,7 +150,7 @@ function WebhookList({ id }: { id: string }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Webhooks</h2>
+      <h2 className="text-2xl font-semibold">Webhooks</h2>
       <p className="mt-2">
         Paperwing posts a signed JSON event to each address when something happens. A delivery
         that fails is tried again for 24 hours.
@@ -168,7 +168,7 @@ function WebhookList({ id }: { id: string }) {
         <TableScroller label="Webhooks table">
           <table className="mt-4 w-full text-left">
             <thead>
-              <tr className="border-b border-gray-300 dark:border-gray-700">
+              <tr className="border-b border-border">
                 <th scope="col">Address</th>
                 <th scope="col">Events</th>
                 <th scope="col">Status</th>
@@ -304,7 +304,7 @@ function Deliveries({ workspace, endpoint }: { workspace: string; endpoint: Endp
         <TableScroller label={`Deliveries of ${endpoint.url}`}>
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-gray-300 dark:border-gray-700">
+              <tr className="border-b border-border">
                 <th scope="col">Event</th>
                 <th scope="col">State</th>
                 <th scope="col">Tries</th>
@@ -317,7 +317,7 @@ function Deliveries({ workspace, endpoint }: { workspace: string; endpoint: Endp
             </thead>
             <tbody>
               {log.data.map((d) => (
-                <tr className="border-b border-gray-300 dark:border-gray-700" key={d.id}>
+                <tr className="border-b border-border" key={d.id}>
                   <td className="py-1">{d.event_type}</td>
                   <td className="py-1">{d.state}</td>
                   <td className="py-1">{d.attempts}</td>
@@ -361,7 +361,7 @@ function Secret({
       role="dialog"
       aria-labelledby="webhook-secret-title"
       tabIndex={-1}
-      className="mt-4 rounded border-2 border-blue-700 p-4 dark:border-blue-300"
+      className="mt-4 rounded-lg border-2 border-accent bg-accent-subtle p-5"
     >
       <h3 className="font-semibold" id="webhook-secret-title">
         Copy the signing secret of {secret.what} now

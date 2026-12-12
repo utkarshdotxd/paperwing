@@ -189,7 +189,7 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
   return (
     <>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-xl font-semibold wrap-anywhere">{flow.name}</h2>
+        <h2 className="text-2xl font-semibold wrap-anywhere">{flow.name}</h2>
         <div className="flex items-center gap-3">
           <FlowStatus status={flow.status} />
           <span className="text-fg-muted">

@@ -84,7 +84,7 @@ function Detail({
         </EmptyState>
       ) : (
         <>
-          <h2 className="mt-4 text-xl font-semibold wrap-anywhere">{form.data.name}</h2>
+          <h2 className="mt-4 text-2xl font-semibold wrap-anywhere">{form.data.name}</h2>
           {canEdit ? <Actions ws={ws} slug={slug} form={form.data} /> : null}
           <Settings ws={ws} slug={slug} form={form.data} />
           <Embed slug={slug} form={form.data} />

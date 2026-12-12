@@ -37,7 +37,7 @@ export default function Imports() {
   if (!workspace) return null;
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Import contacts</h2>
+      <h2 className="text-2xl font-semibold">Import contacts</h2>
       {atLeast(workspace.role, "editor") ? (
         <UploadForm ws={workspace.id} slug={workspace.slug} />
       ) : (

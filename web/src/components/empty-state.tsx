@@ -17,7 +17,7 @@ export function EmptyState({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-[42ch] py-16 text-center">
+    <div className="mx-auto max-w-[42ch] py-20 text-center">
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="mt-2 text-fg-muted">{children}</p>
       {actions ? <div className="mt-6 flex flex-wrap justify-center gap-3">{actions}</div> : null}

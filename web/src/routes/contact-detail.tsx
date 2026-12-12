@@ -261,7 +261,7 @@ function Identity({ contact }: { contact: Contact }) {
   const facts = [name, contact.timezone, `Added ${day.format(new Date(contact.created_at))}`];
   return (
     <div className="mt-4">
-      <h2 className="text-xl font-semibold wrap-anywhere">{contact.email}</h2>
+      <h2 className="text-2xl font-semibold wrap-anywhere">{contact.email}</h2>
       <p className="mt-1 text-fg-muted wrap-anywhere">{facts.filter(Boolean).join(" · ")}</p>
     </div>
   );

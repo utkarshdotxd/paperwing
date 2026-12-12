@@ -11,6 +11,8 @@ export default defineConfig({
   forbidOnly: !!process.env["CI"],
   reporter: "list",
   use: {
+    // The screens ease in. Axe reads a colour mid-fade as undecidable, and a test has no use for the motion.
+    reducedMotion: "reduce",
     trace: "off",
     video: "off",
     screenshot: "off",

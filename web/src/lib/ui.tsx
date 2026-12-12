@@ -18,7 +18,7 @@ export const BUTTON = `mt-4 ${buttonClass("solid")}`;
 
 export const SECONDARY_BUTTON = `mt-4 ml-3 ${buttonClass("outline")}`;
 
-export const CARD = "mt-8 rounded-md border border-border bg-surface p-6";
+export const CARD = "mt-8 rounded-lg border border-border bg-surface p-6 shadow-card";
 
 /** A button sized for a table row or a list item: no `mt`/`ml`, which fight a flex row. */
 export const ROW_BUTTON = buttonClass("outline");

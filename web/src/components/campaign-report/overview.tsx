@@ -8,38 +8,57 @@ const NOT_COLLECTED = "Not collected";
 
 /** The totals, all time: the date range below never changes them. */
 export function Overview({ report: r }: { report: Report }) {
-  const rows: [string, string | number][] = [
+  const feedback = r.feedback_collected;
+  // The six numbers a person opens this page for, large; everything else is the detail below.
+  const key: [string, string | number][] = [
     ["Sent", r.sent],
+    ["Open rate", percent(r.open_rate)],
+    ["Click rate", percent(r.click_rate)],
+    ["Bounce rate", percent(r.bounce_rate)],
+    ["Spam complaint rate", feedback ? percent(r.complaint_rate) : NOT_COLLECTED],
+    ["Unsubscribed", r.unsubscribed],
+  ];
+  const rows: [string, string | number][] = [
     ["Failed", r.failed],
     ["Bounced", r.bounced],
-    ["Bounce rate", percent(r.bounce_rate)],
-    ["Bounced after sending", r.feedback_collected ? r.late_hard_bounces : NOT_COLLECTED],
-    ["Soft bounces (temporary)", r.feedback_collected ? r.soft_bounces : NOT_COLLECTED],
-    ["Reported as spam", r.feedback_collected ? r.complaints : NOT_COLLECTED],
-    ["Spam complaint rate", r.feedback_collected ? percent(r.complaint_rate) : NOT_COLLECTED],
+    ["Bounced after sending", feedback ? r.late_hard_bounces : NOT_COLLECTED],
+    ["Soft bounces (temporary)", feedback ? r.soft_bounces : NOT_COLLECTED],
+    ["Reported as spam", feedback ? r.complaints : NOT_COLLECTED],
     ["Opens and clicks by scanners, set aside", `${r.filtered_opens} and ${r.filtered_clicks}`],
     ["Opened (approximate)", r.unique_opens],
     ["Total opens", r.total_opens],
-    ["Open rate", percent(r.open_rate)],
     ["Clicked", r.unique_clicks],
-    ["Click rate", percent(r.click_rate)],
     ["Click-to-open rate", percent(r.click_to_open_rate)],
-    ["Unsubscribed", r.unsubscribed],
     ["Started sending", showInstant(r.launched_at)],
     ["Finished sending", showInstant(r.finished_at)],
   ];
   return (
     <>
-      <p className="mt-4 text-fg-muted">All time, for the whole campaign.</p>
-      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-6 gap-y-1">
-        {rows.map(([label, v]) => (
-          <div key={label} className="contents">
-            <dt>{label}</dt>
-            <dd className="m-0 tabular-nums">{v}</dd>
+      <p className="mt-6 text-fg-muted">All time, for the whole campaign.</p>
+      <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {key.map(([label, v]) => (
+          <div key={label} className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <dt className="text-sm text-fg-muted">{label}</dt>
+            <dd
+              className={
+                "m-0 mt-1 tabular-nums " +
+                (v === NOT_COLLECTED ? "text-base text-fg-muted" : "text-2xl font-semibold tracking-tight")
+              }
+            >
+              {v}
+            </dd>
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-fg-muted">
+      <dl className="mt-4 grid grid-cols-[1fr_auto] overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+        {rows.map(([label, v]) => (
+          <div key={label} className="contents">
+            <dt className="border-b border-border px-4 py-2.5 [div:last-child>&]:border-b-0">{label}</dt>
+            <dd className="m-0 border-b border-border px-4 py-2.5 text-end tabular-nums [div:last-child>&]:border-b-0">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-sm text-fg-muted">
         Opens are approximate: some mail apps load every image, others load none. Rates are of the emails sent. "Not collected" means no feedback source is reading your relay yet, so late bounces and spam complaints are unknown, not zero.
       </p>
       <VariantTable variants={r.variants} />

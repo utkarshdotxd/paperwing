@@ -35,7 +35,7 @@ export default function FeedbackSources() {
   if (!atLeast(workspace.role, "admin")) {
     return (
       <section className="mt-8">
-        <h2 className="text-xl font-semibold">Feedback sources</h2>
+        <h2 className="text-2xl font-semibold">Feedback sources</h2>
         <p className="mt-2 text-fg-muted">
           Feedback sources hold a credential for the relay, so only a workspace admin can see or
           change them.
@@ -117,7 +117,7 @@ function Page({ ws }: { ws: string }) {
 
   return (
     <section className="mt-8">
-      <h2 className="text-xl font-semibold">Feedback sources</h2>
+      <h2 className="text-2xl font-semibold">Feedback sources</h2>
       <p className="mt-2 text-fg-muted">
         Where this workspace&apos;s relay reports what happened to mail after it accepted it:
         bounces, spam complaints, and its own suppression list. Paperwing reads them and stops

@@ -4,8 +4,9 @@ import { Link, Navigate } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 
 import { api, problemMessage } from "../api/client";
-import { signOut, useMe } from "../lib/session";
-import { Alert, BUTTON, Field, ROW_BUTTON, SELECT } from "../lib/ui";
+import { StandalonePage } from "../components/page-frame";
+import { useMe } from "../lib/session";
+import { Alert, BUTTON, Field, SELECT } from "../lib/ui";
 
 /**
  * The entry point: straight into the first workspace when there is one. A person with none sees
@@ -40,19 +41,19 @@ export default function Home() {
 export function NewWorkspace() {
   const { data, isPending } = useMe();
 
-  if (isPending || !data) return <Shell>Loading…</Shell>;
+  if (isPending || !data) return <Shell title="New workspace">Loading…</Shell>;
   // Cosmetic only: `POST /workspaces` is `instance-admin-required` whatever this renders.
   if (!data.is_instance_admin) {
     return (
-      <Shell>
+      <Shell title="New workspace">
         <p className="mt-4">Only an instance admin can create a workspace.</p>
       </Shell>
     );
   }
   return (
-    <Shell>
+    <Shell title="New workspace">
       <p className="mt-4">
-        <Link className="font-medium text-blue-800 underline dark:text-blue-200" to="/">
+        <Link className="font-medium text-accent-text underline" to="/">
           Back
         </Link>
       </p>
@@ -108,7 +109,7 @@ function CreateWorkspaceForm() {
 
   return (
     <form className="mt-4 max-w-sm" onSubmit={create} noValidate>
-      <h2 className="text-xl font-semibold">Create workspace</h2>
+      <h2 className="text-2xl font-semibold">Create workspace</h2>
       <Field
         id="workspace-slug"
         label="Slug"
@@ -154,33 +155,6 @@ function CreateWorkspaceForm() {
   );
 }
 
-function Shell({ children }: { children: ReactNode }) {
-  const { data } = useMe();
-
-  return (
-    <main className="mx-auto max-w-xl p-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Paperwing</h1>
-        {data ? (
-          <p className="flex items-center gap-3">
-            <span>Signed in as {data.email}</span>
-            <button className={ROW_BUTTON} type="button" onClick={() => void signOut()}>
-              Sign out
-            </button>
-          </p>
-        ) : null}
-      </div>
-      {data ? (
-        <p className="mt-4">
-          <Link
-            className="font-medium text-blue-800 underline dark:text-blue-200"
-            to="/account/security"
-          >
-            Account security
-          </Link>
-        </p>
-      ) : null}
-      {children}
-    </main>
-  );
+function Shell({ children, title = "Your workspaces" }: { children: ReactNode; title?: string }) {
+  return <StandalonePage title={title}>{children}</StandalonePage>;
 }

@@ -100,7 +100,7 @@ function MemberList({ id, myRole }: { id: string; myRole: Role }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Members</h2>
+      <h2 className="text-2xl font-semibold">Members</h2>
       {error ? <Alert>{error}</Alert> : null}
       {members.isPending ? <p className="mt-4">Loading…</p> : null}
       {members.isError ? (
@@ -109,7 +109,7 @@ function MemberList({ id, myRole }: { id: string; myRole: Role }) {
       {members.data ? (
         <TableScroller label="Members table"><table className="mt-4 w-full text-left">
           <thead>
-            <tr className="border-b border-gray-300 dark:border-gray-700">
+            <tr className="border-b border-border">
               <th scope="col">Email</th>
               <th scope="col">Name</th>
               <th scope="col">Role</th>
@@ -121,7 +121,7 @@ function MemberList({ id, myRole }: { id: string; myRole: Role }) {
           </thead>
           <tbody>
             {members.data.map((member) => (
-              <tr className="border-b border-gray-300 dark:border-gray-700" key={member.user_id}>
+              <tr className="border-b border-border" key={member.user_id}>
                 <td className="py-2 wrap-anywhere">{member.email}</td>
                 <td className="py-2 wrap-anywhere">{member.display_name}</td>
                 <td className="py-2">
@@ -231,7 +231,7 @@ function Invites({ id, myRole }: { id: string; myRole: Role }) {
 
   return (
     <section className={CARD}>
-      <h2 className="text-xl font-semibold">Invite someone</h2>
+      <h2 className="text-2xl font-semibold">Invite someone</h2>
       <p className="mt-2">
         Nothing is emailed: send them the link this makes. Anyone holding it can join.
       </p>
