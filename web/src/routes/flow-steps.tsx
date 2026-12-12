@@ -205,7 +205,7 @@ function StepCard({
   const name = `${STEP_LABEL[step.type]} (step ${number})`;
   const id = `${step.id}`;
   return (
-    <li className="mt-3 rounded border border-border p-3" aria-label={name}>
+    <li className="mt-3 rounded-lg border border-border bg-canvas p-4" aria-label={name}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-medium">
           {number}. {STEP_LABEL[step.type]}
