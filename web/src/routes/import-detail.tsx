@@ -448,7 +448,7 @@ function Mapping({
             ) : null}
           </div>
 
-          <section aria-labelledby="import-will" className="mt-6 rounded-md border border-border-strong p-4">
+          <section aria-labelledby="import-will" className="mt-6 rounded-lg border border-border bg-surface p-5 shadow-card">
             <h3 id="import-will" className="font-medium">What will happen</h3>
             <ul className="mt-2 list-disc ps-6 wrap-anywhere">
               <li>
@@ -764,7 +764,7 @@ function RejectedRows({ ws, report, unlisted }: { ws: string; report: Report; un
         <div
           role="note"
           aria-label="No rejected rows were kept"
-          className="mt-3 rounded-md border border-border-strong bg-surface p-4"
+          className="mt-3 rounded-lg border border-border bg-surface p-5 shadow-card"
         >
           <p className="font-medium">
             {plural(report.failed, "row was", "rows were")} rejected. None {report.failed === 1 ? "was" : "were"} kept.
@@ -776,7 +776,7 @@ function RejectedRows({ ws, report, unlisted }: { ws: string; report: Report; un
         <div
           role="note"
           aria-label="The rejected rows are not all listed"
-          className="mt-3 rounded-md border border-border-strong bg-surface p-4"
+          className="mt-3 rounded-lg border border-border bg-surface p-5 shadow-card"
         >
           <p className="font-medium">
             Showing the first {report.errors_recorded.toLocaleString()} of {report.failed.toLocaleString()} rejected

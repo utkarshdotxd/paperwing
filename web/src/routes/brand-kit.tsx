@@ -100,7 +100,7 @@ function KitForm({ ws, kit, canEdit }: { ws: string; kit: BrandKit; canEdit: boo
 
   return (
     <form
-      className="mt-4 max-w-xl"
+      className="card mt-6 max-w-xl rounded-lg border border-border bg-surface p-6 shadow-card"
       onSubmit={(e) => {
         e.preventDefault();
         // `busy` does not disable the button, so a second press must be ignored here.

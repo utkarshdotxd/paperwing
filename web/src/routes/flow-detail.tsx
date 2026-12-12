@@ -8,6 +8,7 @@ import { api, problemText } from "../api/client";
 import { Button } from "../components/button";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { ErrorState } from "../components/error-state";
+import { Section } from "../components/card";
 import { Alert, Field } from "../components/field";
 import { Select } from "../components/select";
 import { Skeleton } from "../components/skeleton";
@@ -235,7 +236,7 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
       </div>
       {error ? <Alert>{error}</Alert> : null}
       {general.length > 0 ? (
-        <div className="mt-3 rounded border border-border p-3" role="group" aria-label="What to fix">
+        <div className="mt-3 rounded-lg border border-border bg-surface p-4 shadow-card" role="group" aria-label="What to fix">
           <p className="font-medium">What to fix</p>
           <ul className="mt-1 list-disc ps-5">
             {general.map((p) => (
@@ -253,8 +254,7 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
       <TriggerSection trigger={draft.trigger ?? null} set={(t) => set("trigger", t)} options={options} disabled={!canEdit} />
       <ReentrySection reentry={draft.reentry} set={(r) => set("reentry", r)} disabled={!canEdit} />
 
-      <h3 className="mt-8 text-lg font-semibold">Steps</h3>
-      <p className="text-fg-muted">Each contact goes through these from the top.</p>
+      <Section title="Steps" hint="Each contact goes through these from the top." wide>
       <StepList
         steps={draft.steps}
         list={[]}
@@ -265,6 +265,7 @@ function Editor({ ws, role, flow, options }: { ws: string; role: Role; flow: Flo
         disabled={!canEdit}
         emails={[]}
       />
+      </Section>
 
       <Runs ws={ws} id={flow.id} />
 
@@ -330,8 +331,7 @@ function Settings({
 }) {
   const text = (v: string) => (v === "" ? null : v);
   return (
-    <>
-      <h3 className="mt-8 text-lg font-semibold">Settings</h3>
+    <Section title="Settings">
       <Field id="flow-name" label="Name" value={draft.name} disabled={disabled} onChange={(e) => set("name", e.target.value)} />
       <Pick
         id="flow-list"
@@ -378,7 +378,7 @@ function Settings({
         disabled={disabled}
         onChange={(e) => set("reply_to", text(e.target.value))}
       />
-    </>
+    </Section>
   );
 }
 
@@ -396,8 +396,7 @@ function TriggerSection({
   const kind = trigger?.kind ?? "";
   const dates = options.fields.filter((f) => f.kind === "date" || f.kind === "datetime");
   return (
-    <>
-      <h3 className="mt-8 text-lg font-semibold">Trigger</h3>
+    <Section title="Trigger">
       <Pick
         id="flow-trigger"
         label="A contact enters when they"
@@ -509,14 +508,13 @@ function TriggerSection({
           />
         </>
       ) : null}
-    </>
+    </Section>
   );
 }
 
 function ReentrySection({ reentry, set, disabled }: { reentry: Reentry; set: (r: Reentry) => void; disabled: boolean }) {
   return (
-    <>
-      <h3 className="mt-8 text-lg font-semibold">Coming back</h3>
+    <Section title="Coming back">
       <Pick
         id="flow-reentry"
         label="A contact who has been in the flow"
@@ -542,7 +540,7 @@ function ReentrySection({ reentry, set, disabled }: { reentry: Reentry; set: (r:
           onChange={(e) => set({ policy: "after_days", days: Number(e.target.value) })}
         />
       ) : null}
-    </>
+    </Section>
   );
 }
 
@@ -560,8 +558,7 @@ function Runs({ ws, id }: { ws: string; id: string }) {
     retry: false,
   });
   return (
-    <>
-      <h3 className="mt-8 text-lg font-semibold">Who is in the flow</h3>
+    <Section title="Who is in the flow" wide>
       <Pick id="runs-state" label="Show" value={state} disabled={false} onChange={setState}>
         <option value="">everyone, newest first</option>
         <option value="active">those still in it</option>
@@ -600,7 +597,7 @@ function Runs({ ws, id }: { ws: string; id: string }) {
           </TableScroller>
         )}
       </div>
-    </>
+    </Section>
   );
 }
 

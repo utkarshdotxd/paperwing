@@ -15,6 +15,7 @@ import { ErrorState } from "../components/error-state";
 import { Alert, Field } from "../components/field";
 import { CONTROL } from "../components/input";
 import { MembershipBadge } from "../components/membership-badge";
+import { Section } from "../components/card";
 import { Select } from "../components/select";
 import { Skeleton } from "../components/skeleton";
 import { TableScroller } from "../components/table-scroller";
@@ -419,10 +420,7 @@ function ListActions({ ws, slug, list }: { ws: string; slug: string; list: List 
 
 function Settings({ list }: { list: List }) {
   return (
-    <section aria-labelledby="list-settings" className="mt-6">
-      <h3 id="list-settings" className="text-lg font-semibold">
-        Settings
-      </h3>
+    <Section title="Settings">
       <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
         <dt className="text-fg-muted">Description</dt>
         <dd>{list.description || "—"}</dd>
@@ -439,7 +437,7 @@ function Settings({ list }: { list: List }) {
           they stay pending and cannot be mailed.
         </p>
       ) : null}
-    </section>
+    </Section>
   );
 }
 
@@ -462,10 +460,7 @@ function MailableCount({ ws, listId }: { ws: string; listId: string }) {
     refetchOnWindowFocus: false,
   });
   return (
-    <section aria-labelledby="mailable" className="mt-6">
-      <h3 id="mailable" className="text-lg font-semibold">
-        Mailable members
-      </h3>
+    <Section title="Mailable members">
       <div className="mt-3">
         {count.isPending ? (
           <div className="w-40">
@@ -479,7 +474,7 @@ function MailableCount({ ws, listId }: { ws: string; listId: string }) {
             </Button>
           </p>
         ) : (
-          <p className="text-2xl font-semibold tabular-nums" data-testid="mailable-count">
+          <p className="text-4xl font-semibold tracking-tight tabular-nums" data-testid="mailable-count">
             {count.data.toLocaleString()}
           </p>
         )}
@@ -488,7 +483,7 @@ function MailableCount({ ws, listId }: { ws: string; listId: string }) {
           Counted live, so it can take a few seconds on a large list.
         </p>
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -513,10 +508,7 @@ function Members({ ws, slug, listId }: { ws: string; slug: string; listId: strin
   });
   const rows = members.data?.pages.flatMap((p) => p.data) ?? [];
   return (
-    <section aria-labelledby="list-members" className="mt-6">
-      <h3 id="list-members" className="text-lg font-semibold">
-        Members
-      </h3>
+    <Section title="Members" wide>
       <div className="mt-3">
         {members.isPending ? (
           <Skeleton label="Loading members" rows={5} />
@@ -576,6 +568,6 @@ function Members({ ws, slug, listId }: { ws: string; slug: string; listId: strin
           </>
         )}
       </div>
-    </section>
+    </Section>
   );
 }

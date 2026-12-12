@@ -343,7 +343,7 @@ export function FormEditor({
         {it.on ? (
           <div className="ms-7 mt-1 flex flex-wrap items-center gap-3">
             <input
-              className="min-h-(--control-h) rounded-sm border border-border-strong bg-surface px-3 text-fg"
+              className="min-h-(--control-h) rounded-md border border-border-strong bg-surface px-3 text-fg"
               aria-label={`${offer.named} label`}
               maxLength={100}
               value={it.label}
@@ -451,7 +451,7 @@ export function FormEditor({
             <span className="font-medium">Email address</span>
             <div className="ms-0 mt-1 flex flex-wrap items-center gap-3">
               <input
-                className="min-h-(--control-h) rounded-sm border border-border-strong bg-surface px-3 text-fg"
+                className="min-h-(--control-h) rounded-md border border-border-strong bg-surface px-3 text-fg"
                 aria-label="Email address label"
                 maxLength={100}
                 value={emailLabel}

@@ -290,7 +290,7 @@ function GroupEditor({
     <div
       role="group"
       aria-label={name}
-      className={path === "" ? "" : "mt-3 rounded-md border border-border bg-sunken p-3"}
+      className={path === "" ? "" : "mt-3 rounded-lg border border-border bg-sunken p-4"}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-fg-muted">Match</span>
@@ -377,7 +377,7 @@ function RuleRow({
       <div
         role="group"
         aria-label={`Rule ${path}`}
-        className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border p-3"
+        className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-4"
       >
         <span className="wrap-anywhere">
           {leaf.field} {leaf.op} {JSON.stringify(leaf.value ?? "")}
@@ -405,7 +405,7 @@ function RuleRow({
     <div
       role="group"
       aria-label={`Rule ${path}`}
-      className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border p-3"
+      className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-4"
     >
       <Select
         aria-label={`Field for rule ${path}`}

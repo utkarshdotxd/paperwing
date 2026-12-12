@@ -299,6 +299,30 @@
   border-collapse: separate;
   border-spacing: 0;
 }
+/* A table sits on its own card; inside a card already, it does not get a second one. */
+[data-app] [role="region"] table th:first-child,
+[data-app] [role="region"] table td:first-child {
+  padding-inline-start: 1rem;
+}
+[data-app] [role="region"] table th:last-child,
+[data-app] [role="region"] table td:last-child {
+  padding-inline-end: 1rem;
+}
+[data-app] .card [role="region"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-app] .card [role="region"] table th:first-child,
+[data-app] .card [role="region"] table td:first-child {
+  padding-inline-start: 0;
+}
+[data-app] .card [role="region"] table th:last-child,
+[data-app] .card [role="region"] table td:last-child {
+  padding-inline-end: 0;
+}
+
 /* Narrow screens scroll a table inside its region; they do not squeeze a name into three lines. */
 [data-app] table:not([role="grid"]) {
   min-width: 34rem;
@@ -377,4 +401,10 @@
 }
 .page-in {
   animation: page-in var(--dur-3) var(--ease-out) both;
+}
+
+/* The first field of a form on a card sits at the card's padding, not a field-margin below it. */
+[data-app] .card form > div:first-child,
+[data-app] .card fieldset > div:first-of-type {
+  margin-top: 0;
 }

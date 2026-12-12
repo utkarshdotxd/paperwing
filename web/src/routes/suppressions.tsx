@@ -181,7 +181,7 @@ function Page({ ws, canAdd, canLift }: { ws: string | null; canAdd: boolean; can
       </p>
 
       {canAdd ? (
-        <form onSubmit={submit} className="mt-4 max-w-md">
+        <form onSubmit={submit} className="card mt-4 max-w-md rounded-lg border border-border bg-surface p-6 shadow-card">
           <div className="mt-4">
             <label className="block font-medium" htmlFor="sup-scope">
               Block

@@ -247,7 +247,7 @@ function Actions({
 
 function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="mt-8">
+    <section aria-labelledby={id} className="card mt-6 rounded-lg border border-border bg-surface p-6 shadow-card">
       <h3 id={id} className="text-lg font-semibold">
         {title}
       </h3>

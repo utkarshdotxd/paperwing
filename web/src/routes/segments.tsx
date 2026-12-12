@@ -586,7 +586,7 @@ function SegmentForm({
       </div>
 
       {ready ? (
-        <div className="mt-4 rounded-md border border-border p-3">
+        <div className="mt-4 rounded-lg border border-border bg-surface p-4">
           <span className="text-fg-muted">Matching contacts: </span>
           <Count state={count} testId="preview-count" />
         </div>

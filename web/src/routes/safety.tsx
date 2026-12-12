@@ -72,7 +72,7 @@ function Page({ ws, canEdit }: { ws: string; canEdit: boolean }) {
         </ErrorState>
       ) : (
         <form
-          className="mt-4 max-w-md"
+          className="card mt-6 max-w-md rounded-lg border border-border bg-surface p-6 shadow-card"
           noValidate
           key={JSON.stringify(limits.data)}
           onSubmit={(e) => {
